@@ -119,7 +119,7 @@ The umbrella package's `scitex.cv` import path is preserved via a
 the umbrella with `pip install scitex[cv]` to use as
 `scitex.cv` (Python) or `scitex cv ...` (CLI).
 
->Four Freedoms for Research
+>Four Freedoms for Scientific Research
 >
 >0. The freedom to **run** your research anywhere — your machine, your terms.
 >1. The freedom to **study** how every step works — from raw data to final manuscript.
