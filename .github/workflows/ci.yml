@@ -43,9 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           uv venv --python ${{ matrix.python-version }} .venv
-          uv pip install --python .venv/bin/python -e ".[all,dev]" \
-            || uv pip install --python .venv/bin/python -e ".[dev]" \
-            || uv pip install --python .venv/bin/python -e .
+          uv pip install --python .venv/bin/python -e ".[all,dev]"
           # kaleido/plotly image export needs Chrome; install best-effort (no-op for non-plotly repos)
           yes | .venv/bin/plotly_get_chrome >/dev/null 2>&1 || true
           PKG=$(basename "$(find src -maxdepth 1 -mindepth 1 -type d ! -name '*.egg-info' | sort | head -1)")
@@ -88,9 +86,7 @@ jobs:
         run: |
           set -euo pipefail
           uv venv --python 3.12 .venv
-          uv pip install --python .venv/bin/python -e ".[all,dev]" \
-            || uv pip install --python .venv/bin/python -e ".[dev]" \
-            || uv pip install --python .venv/bin/python -e .
+          uv pip install --python .venv/bin/python -e ".[all,dev]"
           uv pip install --python .venv/bin/python scitex-dev
           # .venv/bin on PATH so audit-all's spawned `scitex-dev` subcommands resolve.
           export PATH="$PWD/.venv/bin:$PATH"
@@ -119,9 +115,7 @@ jobs:
             exit 0
           fi
           uv venv --python 3.12 .venv
-          uv pip install --python .venv/bin/python -e ".[docs]" \
-            || uv pip install --python .venv/bin/python -e ".[all,dev]" \
-            || { uv pip install --python .venv/bin/python -e .; uv pip install --python .venv/bin/python sphinx; }
+          uv pip install --python .venv/bin/python -e ".[docs]"
           CONFDIR=$(dirname "$CONF")
           # use the `sphinx-build` console script (not `python -m sphinx`) so the
           # auditor's PS-122 detects this workflow runs sphinx-build.
