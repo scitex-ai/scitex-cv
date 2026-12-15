@@ -22,6 +22,8 @@ not exist, and reading it is enough to stop someone doing the work.
 
 from __future__ import annotations
 
+import os
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple, Union
@@ -68,16 +70,64 @@ def torch_build_has_kernels_for_local_gpu() -> bool:
     return f"sm_{major}{minor}" in torch.cuda.get_arch_list()
 
 
+def easyocr_model_dir() -> Path:
+    """Where EasyOCR models live: ``$SCITEX_CV_EASYOCR_DIR``, else EasyOCR's own
+    ``$EASYOCR_MODULE_PATH``, else ``~/.EasyOCR`` (EasyOCR's default)."""
+    for name in ("SCITEX_CV_EASYOCR_DIR", "EASYOCR_MODULE_PATH"):
+        value = os.environ.get(name)
+        if value:
+            return Path(value).expanduser()
+    return Path.home() / ".EasyOCR"
+
+
+@contextmanager
+def _model_dir_lock(directory: Path):
+    """Exclusive lock on ``directory`` across processes while models load.
+
+    EasyOCR downloads a missing model to ``<dir>/model/temp.zip`` and unpacks
+    it in place. Two processes sharing one home (CI legs, parallel workers)
+    otherwise race on that file: one deletes the zip the other is reading,
+    or loads a half-written model. Under the lock the first process
+    downloads and verifies (EasyOCR checks each model's MD5 and fetches it
+    again on a mismatch); the others wait, then find a complete model.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    try:
+        import fcntl
+    except ImportError:  # Windows: no flock; single-process use is unaffected
+        yield
+        return
+    with open(directory / ".scitex-cv-download.lock", "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 @lru_cache(maxsize=None)
 def _get_reader(languages: Tuple[str, ...], gpu: bool):
     """Build and cache an EasyOCR ``Reader`` for a language set.
 
     The reader is cached per (language tuple, gpu) because model load is slow.
     EasyOCR is imported here (never at module top) so that torch is only
-    pulled in when OCR is actually requested.
+    pulled in when OCR is actually requested. Model download and load run
+    under :func:`_model_dir_lock`; a ``temp.zip`` left by an interrupted
+    download is removed first, so it is never mistaken for a model.
     """
     easyocr = _import_easyocr()
-    return easyocr.Reader(list(languages), gpu=gpu)
+    root = easyocr_model_dir()
+    models = root / "model"
+    with _model_dir_lock(root):
+        stale = models / "temp.zip"
+        if stale.exists():
+            stale.unlink()
+        return easyocr.Reader(
+            list(languages),
+            gpu=gpu,
+            model_storage_directory=str(models),
+            user_network_directory=str(root / "user_network"),
+        )
 
 
 def _import_easyocr():
@@ -154,6 +204,6 @@ def ocr(
     return " ".join(text for _bbox, text, _conf in results)
 
 
-__all__ = ["ocr", "torch_build_has_kernels_for_local_gpu"]
+__all__ = ["easyocr_model_dir", "ocr", "torch_build_has_kernels_for_local_gpu"]
 
 # EOF

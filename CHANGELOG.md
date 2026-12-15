@@ -7,6 +7,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`read_form()` — scanned or FAX documents (PDF, multi-page TIFF incl. non-square FAX resolutions, PNG, JPEG) to per-page text with 0-100 confidence and, with a box template, named fields.** A field below its threshold, or empty, gets `value: None` with its text kept in `raw_text`, and is also listed in `review`, so the application decides who checks it. `source.sha256` and the engine (name, version, kind) on every page and field record where each reading came from.
+- **Deterministic default engine `TesseractEngine`** (local `tesseract`, Japanese + English, TSV confidences; no new Python dependency).
+- **Pluggable engines** through the `scitex_cv.ocr_engines` entry-point group; `engine="ocr"` (default) | `"agentic"` | `"auto"` (agentic only when installed and configured, otherwise Tesseract with a note). scitex-cv holds no model endpoint or key.
+
+### Fixed
+
+- **EasyOCR model downloads no longer race across processes.** `ocr()` loads models under a file lock in `easyocr_model_dir()` (`$SCITEX_CV_EASYOCR_DIR`, else `$EASYOCR_MODULE_PATH`, else `~/.EasyOCR`) and removes a stale `temp.zip` first; parallel CI legs sharing one home had deleted each other's download and loaded half-written models.
+
 ## [0.4.0] — 2026-08-10
 
 ### Added

@@ -197,8 +197,11 @@ class TestIsLayoutOnly:
         # neither the argument nor the expectation.
         # Arrange
         not_a_response = 12345
+
         # Act
-        act = lambda: is_layout_only(not_a_response)
+        def act():
+            return is_layout_only(not_a_response)
+
         # Assert
         with pytest.raises(TypeError):
             act()
@@ -246,9 +249,7 @@ class TestSuryaReadingValidator:
 
     def test_text_status_without_characters_is_rejected(self):
         # Arrange
-        fields = dict(
-            body="", source_size=(1, 1), sent_size=(1, 1), image_tokens=None
-        )
+        fields = dict(body="", source_size=(1, 1), sent_size=(1, 1), image_tokens=None)
         # Act
         ctx = pytest.raises(ValueError, match="non-empty text")
         # Assert
@@ -310,8 +311,10 @@ class TestRenderLadder:
         # Arrange
         names = [filter_name for _h, filter_name in SURYA_RENDER_LADDER]
         # Act
-        resolved = [normalize_page(np.full((40, 30, 3), 255, dtype=np.uint8), 20, n)
-                    for n in names]
+        resolved = [
+            normalize_page(np.full((40, 30, 3), 255, dtype=np.uint8), 20, n)
+            for n in names
+        ]
         # Assert — a typo'd rung would raise ValueError before any HTTP call.
         assert len(resolved) == len(names)
 

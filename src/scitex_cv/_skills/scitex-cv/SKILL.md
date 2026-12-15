@@ -20,7 +20,7 @@ tags: [scitex-cv]
 
 # scitex-cv
 
-Small cv2-based image utilities. I/O (load/save/color-convert), transform (resize/rotate/flip/crop/pad), filters (blur/sharpen/edge/threshold/denoise), draw (rectangle/circle/line/text/polylines/arrow). Drop-in replacement for memorising cv2's BGR-vs-RGB swaps and dtype quirks.
+Small cv2-based image utilities. I/O (load/save/color-convert), transform (resize/rotate/flip/crop/pad), filters (blur/sharpen/edge/threshold/denoise), draw (rectangle/circle/line/text/polylines/arrow), OCR (`ocr`, `read_form` for scanned/FAX forms). Drop-in replacement for memorising cv2's BGR-vs-RGB swaps and dtype quirks.
 
 See README.md and the package's public `__init__.py` for the full
 function list. This skill leaf exists so agents discover the package
@@ -33,3 +33,4 @@ signatures.
 - [01_installation.md](01_installation.md) — install + import sanity check
 - [02_quick-start.md](02_quick-start.md) — 30-second tour
 - [03_python-api.md](03_python-api.md) — Python API surface
+- [04_ocr-forms.md](04_ocr-forms.md) — OCR of scanned/FAX documents: text, form fields, review list, plug-in engines
