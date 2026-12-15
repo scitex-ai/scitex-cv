@@ -39,6 +39,11 @@ pdf = [
     # because the image primitives never need it.
     "pymupdf",
 ]
+title-card = [
+    # Opening/closing title-card rendering in scitex_cv._dev._title_card;
+    # imported behind a try/except ImportError guard with an install hint.
+    "matplotlib",
+]
 dev = [
     "pytest",
     "pytest-cov",
@@ -46,7 +51,7 @@ dev = [
     "coverage>=7.0",         # subprocess coverage wiring
     "ruff",
     "scitex-dev[cli-audit]>=0.11.7",  # tests/develop/test_audit.py
-    "matplotlib",            # tests/scitex_cv/_dev/test__compose.py + src/scitex_cv/_dev/_title_card.py
+    "matplotlib",            # tests/scitex_cv/_dev/test__compose.py (title-card tests)
 ]
 docs = [
     "sphinx>=7.0",
@@ -64,7 +69,7 @@ all = [
     # Note this makes `[all]` heavy: easyocr pulls torch. The alternative —
     # keeping ocr out — means `[all]` does not mean all, which is the worse
     # surprise. The Surya engine needs no extra at all (it is an HTTP call).
-    "scitex-cv[dev,docs,ocr,pdf]",
+    "scitex-cv[dev,docs,ocr,pdf,title-card]",
 ]
 
 [project.urls]

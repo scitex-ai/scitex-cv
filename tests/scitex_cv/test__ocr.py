@@ -42,9 +42,7 @@ def word_image():
     img = np.full((80, 320, 3), 255, dtype=np.uint8)
     import cv2
 
-    cv2.putText(
-        img, "HELLO", (20, 55), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (0, 0, 0), 4
-    )
+    cv2.putText(img, "HELLO", (20, 55), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (0, 0, 0), 4)
     return img
 
 
@@ -128,6 +126,49 @@ class TestGpuProbe:
         answer = probe()
         # Assert
         assert answer is False
+
+
+class TestModelDirectory:
+    def test_scitex_cv_variable_sets_the_model_directory(self, tmp_path):
+        # Arrange
+        import os
+        import subprocess
+        import sys
+
+        env = {**os.environ, "SCITEX_CV_EASYOCR_DIR": str(tmp_path / "models")}
+        code = (
+            "from scitex_cv._ocr import easyocr_model_dir; print(easyocr_model_dir())"
+        )
+        # Act
+        out = subprocess.run([sys.executable, "-c", code], env=env,
+                             capture_output=True, text=True, check=True).stdout  # fmt: skip
+        # Assert
+        assert out.strip() == str(tmp_path / "models")
+
+    def test_lock_makes_a_second_process_wait(self, tmp_path):
+        # Arrange
+        import subprocess
+        import sys
+
+        from scitex_cv._ocr import _model_dir_lock
+
+        marker = tmp_path / "first-done"
+        holder = (
+            "import time, pathlib\n"
+            "from scitex_cv._ocr import _model_dir_lock\n"
+            f"with _model_dir_lock(pathlib.Path({str(tmp_path)!r})):\n"
+            f"    print('locked', flush=True); time.sleep(1.0)\n"
+            f"    pathlib.Path({str(marker)!r}).write_text('done')\n"
+        )
+        first = subprocess.Popen([sys.executable, "-c", holder], stdout=subprocess.PIPE,
+                                 text=True)  # fmt: skip
+        first.stdout.readline()  # the other process holds the lock now
+        # Act
+        with _model_dir_lock(tmp_path):
+            seen = marker.exists()
+        first.wait(timeout=30)
+        # Assert
+        assert seen is True
 
 
 class TestRealOcr:

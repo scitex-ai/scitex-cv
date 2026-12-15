@@ -9,6 +9,9 @@ Provides reusable cv2-based utilities for image processing:
 - Filters: blur, sharpen, edge detection, threshold, denoise
 - Draw: rectangle, circle, line, text, polylines, arrow
 - OCR: ocr (image -> text via EasyOCR; optional `ocr` extra)
+- OCR: read_form (scanned/FAX PDF/TIFF -> per-page text + template fields,
+  low-confidence fields flagged for review; deterministic Tesseract by
+  default, plug-in engines via the `scitex_cv.ocr_engines` entry point)
 - OCR: ocr_surya (image -> structured layout+text via a Surya-2 llama-server;
   no torch, so it runs on GPUs current torch wheels ship no kernels for)
 
@@ -67,6 +70,14 @@ _SUBMODULE_BY_NAME = {
     "rotate": "._transform",
     "ocr": "._ocr",
     "torch_build_has_kernels_for_local_gpu": "._ocr",
+    "easyocr_model_dir": "._ocr",
+    "OcrEngine": "._reading",
+    "TextReading": "._reading",
+    "list_ocr_engines": "._reading",
+    "select_ocr_engine": "._reading",
+    "TesseractEngine": "._reading",
+    "load_form_template": "._reading",
+    "read_form": "._reading",
     "SuryaReading": "._ocr_surya",
     "is_layout_only": "._ocr_surya",
     "normalize_page": "._ocr_surya",
@@ -120,6 +131,15 @@ __all__ = [
     # OCR
     "ocr",
     "torch_build_has_kernels_for_local_gpu",
+    "easyocr_model_dir",
+    # OCR — deterministic Tesseract engine, forms, pluggable engines
+    "read_form",
+    "load_form_template",
+    "OcrEngine",
+    "TextReading",
+    "TesseractEngine",
+    "select_ocr_engine",
+    "list_ocr_engines",
     # OCR — Surya-2 engine (llama-server; no torch)
     "ocr_surya",
     "SuryaReading",

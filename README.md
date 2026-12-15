@@ -101,6 +101,15 @@ cv.ocr(img, detail=True)                 # → [(bbox, text, confidence), ...]
 
 </details>
 
+## Environment Variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SCITEX_CV_EASYOCR_DIR` | `$EASYOCR_MODULE_PATH`, else `~/.EasyOCR` | Where `ocr()` keeps EasyOCR models; downloads run under a file lock |
+
+`read_form()` needs no variable: it uses the local `tesseract`
+(`apt install tesseract-ocr tesseract-ocr-jpn`).
+
 ## Demo
 
 ```mermaid

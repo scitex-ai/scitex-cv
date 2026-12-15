@@ -172,8 +172,7 @@ class SuryaReading:
         # Fail where the answer is built, not three layers downstream.
         if self.status not in _STATUSES:
             raise ValueError(
-                f"SuryaReading.status must be one of {_STATUSES}, "
-                f"got {self.status!r}"
+                f"SuryaReading.status must be one of {_STATUSES}, got {self.status!r}"
             )
         if self.status == _STATUS_TEXT and not self.text:
             raise ValueError(
@@ -430,9 +429,7 @@ def ocr_surya(
 
     last: Optional[SuryaReading] = None
     for attempt, rung in enumerate(rungs, start=1):
-        prepared = (
-            source if rung is None else normalize_page(source, rung[0], rung[1])
-        )
+        prepared = source if rung is None else normalize_page(source, rung[0], rung[1])
         sent_h, sent_w = prepared.shape[:2]
         body, image_tokens = _ask(prepared, endpoint, prompt, max_tokens, timeout)
         status = _classify(body)
