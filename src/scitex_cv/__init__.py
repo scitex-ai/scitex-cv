@@ -81,6 +81,7 @@ _SUBMODULE_BY_NAME = {
     "Table": "._tables",
     "TableCell": "._tables",
     "VLM_TABLE_PROMPT": "._tables",
+    "parse_number": "._tables",
 }
 
 
@@ -141,6 +142,7 @@ __all__ = [
     "Table",
     "TableCell",
     "VLM_TABLE_PROMPT",
+    "parse_number",
 ]
 
 # EOF

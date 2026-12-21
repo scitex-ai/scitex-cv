@@ -149,6 +149,25 @@ class Table:
         )
         return df
 
+    def to_numeric_df(self):
+        """``df`` with every parseable cell as a float, others unchanged.
+
+        Uses :func:`scitex_cv._tables.parse_number` (full-width digits,
+        commas, ``△``/``▲`` negatives). Disputed cells stay missing. The
+        string ``df`` remains the record of what was printed.
+        """
+        from ._checks import parse_number
+
+        df = self.df.astype(object)
+        for col in range(df.shape[1]):
+            for row in range(df.shape[0]):
+                v = df.iat[row, col]
+                if isinstance(v, str):
+                    num = parse_number(v)
+                    if num is not None:
+                        df.iat[row, col] = num
+        return df
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "rows": self.rows,

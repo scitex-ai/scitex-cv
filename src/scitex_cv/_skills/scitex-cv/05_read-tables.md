@@ -52,8 +52,14 @@ t.cells       # TableCell(row, col, text, bbox, rowspan, colspan, confidence, ca
 t.method      # "rapid" | "vlm" | "rapid+vlm"
 ```
 
-Values stay **strings**. Converting `"1.16"` to a number is the caller's step,
-so OCR errors are never hidden by a silent conversion.
+Values stay **strings** in `t.df`, so OCR errors are never hidden by a silent
+conversion. For numbers, call `t.to_numeric_df()` (every parseable cell as a
+float) or `cv.parse_number(text)`: full-width digits, thousands commas, and
+`-` `−` `△` `▲` as negative signs are handled; `%` is dropped unscaled;
+anything that is not exactly one number returns `None`.
+
+Nothing here knows about a particular table layout (months, indicators,
+regions). Map rows and columns to meaning in the calling application.
 
 Input: a path, a PIL image, or a uint8 **RGB** / grayscale array. Arrays from
 `cv.load` are BGR: pass `cv.to_rgb(img)`. Render PDF pages at ~300 dpi.

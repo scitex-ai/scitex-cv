@@ -15,7 +15,7 @@ Heavy dependencies (onnxruntime, rapidocr, rapid-table, img2table) are
 imported only when a table is actually read.
 """
 
-from ._checks import check_grid, count_header_rows, is_numeric
+from ._checks import check_grid, count_header_rows, is_numeric, parse_number
 from ._models import (
     ENV_MODELS_DIR,
     MODEL_FILES,
@@ -45,6 +45,7 @@ __all__ = [
     "is_numeric",
     "list_models",
     "models_dir",
+    "parse_number",
     "read_tables",
 ]
 

@@ -5,7 +5,12 @@ from __future__ import annotations
 
 import pytest
 
-from scitex_cv._tables._checks import check_grid, count_header_rows, is_numeric
+from scitex_cv._tables._checks import (
+    check_grid,
+    count_header_rows,
+    is_numeric,
+    parse_number,
+)
 
 GOOD = [
     ["", "令和6年度", "令和7年度"],
@@ -129,3 +134,27 @@ def test_check_grid_flags_low_ocr_confidence():
     warns = check_grid(GOOD, 1, confidences=confidences)
     # Assert
     assert any("low OCR confidence 0.42" in w for w in warns)
+
+
+@pytest.mark.parametrize(
+    "text, value",
+    [("1.16", 1.16), ("1,234", 1234.0), ("△1.2", -1.2), ("▲3", -3.0),
+     ("−0.5", -0.5), ("１２．５", 12.5), ("12%", 12.0), ("(3)", 3.0), ("+2", 2.0)],
+)
+def test_parse_number_reads_printed_notation(text, value):
+    # Arrange
+    printed = text
+    # Act
+    got = parse_number(printed)
+    # Assert
+    assert got == value
+
+
+@pytest.mark.parametrize("text", ["", "令和3年度", "1.19 1.19", "n/a"])
+def test_parse_number_returns_none_for_non_numbers(text):
+    # Arrange
+    printed = text
+    # Act
+    got = parse_number(printed)
+    # Assert
+    assert got is None

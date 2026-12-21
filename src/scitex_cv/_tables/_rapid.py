@@ -3,12 +3,12 @@
 # File: src/scitex_cv/_tables/_rapid.py
 """The CPU engine: img2table finds tables, RapidTable + RapidOCR read them.
 
-Measured on a scanned prefectural labour-statistics page (300 dpi, CPU):
+Measured on a scanned government statistics page (300 dpi, CPU):
 img2table's OpenCV line detection finds the table band, SLANet-plus returns
 the row/column structure with a box per cell, and PP-OCRv6 reads the text.
 The numbers came out right; the weak spot was RapidTable's *matching* of OCR
-text to cells in the header row (three year labels pasted into one spanning
-cell; ``9月 10月`` into one cell next to an empty one). So this module keeps
+text to cells in the header row (three column labels pasted into one spanning
+cell; two labels into one cell next to an empty one). So this module keeps
 SLANet's structure but places each OCR box into the grid itself, by the
 column and row intervals the body cells define. Every such re-placement is
 recorded in ``Table.notes`` so it can be audited.

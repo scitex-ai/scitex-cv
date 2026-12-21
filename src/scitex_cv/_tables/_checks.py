@@ -28,6 +28,28 @@ def is_numeric(text: str) -> bool:
     return bool(t) and any(ch.isdigit() for ch in t) and bool(_NUM.match(t))
 
 
+_NEGATIVE = ("-", "−", "△", "▲")
+
+
+def parse_number(text: str) -> Optional[float]:
+    """Parse a printed number; ``None`` when the text is not one number.
+
+    Generic rules (no table- or locale-specific logic beyond notation):
+    full-width digits are normalised (NFKC); thousands commas are dropped;
+    a leading ``-``, ``−``, ``△`` or ``▲`` (the Japanese negative marks)
+    makes the value negative; ``+`` is ignored; a trailing ``%`` is
+    dropped without scaling (``"12%"`` -> ``12.0``); surrounding
+    parentheses are dropped without changing the sign.
+    """
+    if not is_numeric(text):
+        return None
+    t = unicodedata.normalize("NFKC", text).replace(" ", "")
+    negative = t.lstrip("+(").startswith(_NEGATIVE)
+    core = t.strip(_SIGNS).replace(",", "")
+    value = float(core)
+    return -value if negative else value
+
+
 def count_header_rows(rows: Sequence[Sequence[str]]) -> int:
     """Leading rows whose data cells are mostly non-numeric.
 

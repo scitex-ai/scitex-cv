@@ -230,3 +230,12 @@ def test_vlm_engine_needs_a_callable():
     err = _raised(lambda: read_tables(FIXTURE, engine="vlm"))
     # Assert
     assert isinstance(err, ValueError) and "needs a vlm callable" in str(err)
+
+
+def test_to_numeric_df_parses_values_and_keeps_labels(tables):
+    # Arrange
+    t = tables[0]
+    # Act
+    df = t.to_numeric_df()
+    # Assert
+    assert (df.iloc[0, 0], df.iloc[0, 1], df.iloc[0, 18]) == ("全国", 1.16, 1.19)
