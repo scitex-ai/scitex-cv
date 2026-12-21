@@ -7,6 +7,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`read_tables()` — table structure from an image, for scanned / image-only PDF pages.** Returns `Table` objects with the grid, a DataFrame, HTML, the table box, every cell's box/text/OCR confidence, the method, and warnings. CPU engine: img2table ruling-line detection, RapidTable SLANet-plus structure, RapidOCR PP-OCRv6 text (ONNX, Apache-2.0 weights). On the 静岡労働局 monthly report page 1 it reads 54 of 54 values with every check passing, in 4.4 s per page on CPU.
+- **OCR text is placed into the grid by cell geometry**, using the column and row intervals of the body cells. RapidTable's own text matching pasted three year labels into one spanning header cell and `9月 10月` into one cell beside an empty one; each re-placement is listed in `Table.notes`.
+- **Side-by-side tables that share their rows are read separately and joined.** Read as one very wide table, the structure model mis-placed whole columns depending on a one-pixel shift of the crop.
+- **Consistency checks** (ragged rows, empty column, header count vs value count, repeated header cells, non-numeric value in a numeric column, two numbers in one cell, low OCR confidence). Each failure is a warning; `Table.ok` is true only when there are none.
+- **Optional VLM fallback** (`engine="auto"`, `vlm=` a `png_bytes -> html` callable; `VLM_TABLE_PROMPT`). When the CPU reading fails a check, the VLM reads the crop and the two are compared cell by cell. A cell they disagree on is flagged with both candidates and left empty; it is never resolved silently.
+- **Local model store, no download at read time.** Models load by explicit path from `$SCITEX_CV_MODELS_DIR` or `~/.scitex/cv/models`. `scitex-cv models fetch` is the only network access and checks SHA-256.
+- **`scitex-cv` CLI**: `tables read <image|pdf> [--page N] [--json]`, `models list`, `models fetch`, `dev list-python-apis`.
+- New `tables` extra. Its dependencies pull three different OpenCV wheels that all write `cv2/`; keep only `opencv-contrib-python-headless` (see `pyproject.toml`). `read_tables` checks for `cv2.ximgproc` and prints the fix.
+
 ## [0.4.0] — 2026-08-10
 
 ### Added

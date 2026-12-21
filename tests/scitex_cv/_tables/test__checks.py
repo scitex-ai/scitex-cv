@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Consistency checks on table grids — pure functions, no optional deps."""
+
+from __future__ import annotations
+
+import pytest
+
+from scitex_cv._tables._checks import check_grid, count_header_rows, is_numeric
+
+GOOD = [
+    ["", "令和6年度", "令和7年度"],
+    ["全国", "1.25", "1.20"],
+    ["静岡県", "1.11", "1.07"],
+]
+
+
+@pytest.mark.parametrize(
+    "text", ["1.16", "1,234", "-0.5", "△1.2", "▲3", "12%", "１．２", "(3)", ".5"]
+)
+def test_is_numeric_accepts_printed_numbers(text):
+    # Arrange
+    printed = text
+    # Act
+    result = is_numeric(printed)
+    # Assert
+    assert result
+
+
+@pytest.mark.parametrize("text", ["", "令和3年度", "1.2.3", "abc", "1.19 1.19x"])
+def test_is_numeric_rejects_labels(text):
+    # Arrange
+    printed = text
+    # Act
+    result = is_numeric(printed)
+    # Assert
+    assert not result
+
+
+def test_count_header_rows_finds_the_label_row():
+    # Arrange
+    rows = GOOD
+    # Act
+    n = count_header_rows(rows)
+    # Assert
+    assert n == 1
+
+
+def test_count_header_rows_is_zero_for_text_only_tables():
+    # Arrange
+    rows = [["a", "b"], ["c", "d"]]
+    # Act
+    n = count_header_rows(rows)
+    # Assert
+    assert n == 0
+
+
+def test_check_grid_passes_a_consistent_table():
+    # Arrange
+    rows = GOOD
+    # Act
+    warns = check_grid(rows, 1)
+    # Assert
+    assert warns == []
+
+
+def test_check_grid_flags_a_value_column_without_header():
+    # Arrange — the measured failure: two header labels merged into one
+    # cell, so the last value column has no header of its own.
+    rows = [["", "9月 10月", ""], ["全国", "1.19", "1.19"], ["静岡県", "1.11", "1.10"]]
+    # Act
+    warns = check_grid(rows, 1)
+    # Assert
+    assert any("header count 1 != value count 2" in w for w in warns)
+
+
+def test_check_grid_flags_repeated_header_cells():
+    # Arrange
+    rows = [
+        ["", "令和3年度 令和4年度", "令和3年度 令和4年度"],
+        ["全国", "1.16", "1.31"],
+        ["静岡県", "1.15", "1.29"],
+    ]
+    # Act
+    warns = check_grid(rows, 1)
+    # Assert
+    assert any("repeat" in w for w in warns)
+
+
+def test_check_grid_flags_an_empty_column():
+    # Arrange
+    rows = [["", "a", ""], ["x", "1.0", ""], ["y", "2.0", ""]]
+    # Act
+    warns = check_grid(rows, 1)
+    # Assert
+    assert any("column 2 is empty" in w for w in warns)
+
+
+def test_check_grid_flags_ragged_rows():
+    # Arrange
+    rows = [["", "a"], ["x", "1.0"], ["y", "2.0"]]
+    # Act
+    warns = check_grid(rows, 1, raw_row_widths=[2, 1, 2])
+    # Assert
+    assert any("ragged rows" in w for w in warns)
+
+
+def test_check_grid_flags_a_letter_in_a_numeric_column():
+    # Arrange
+    rows = [["", "v"], ["a", "1.0"], ["b", "2.0"], ["c", "1o9"]]
+    # Act
+    warns = check_grid(rows, 1)
+    # Assert
+    assert any("non-numeric value '1o9'" in w for w in warns)
+
+
+def test_check_grid_flags_two_values_in_one_cell():
+    # Arrange
+    rows = [["", "v", "w"], ["a", "1.19 1.19", "1.20"], ["b", "1.07 1.07", "1.09"]]
+    # Act
+    warns = check_grid(rows, 1)
+    # Assert
+    assert any("holds 2 values" in w for w in warns)
+
+
+def test_check_grid_flags_low_ocr_confidence():
+    # Arrange
+    confidences = {(1, 1): 0.42}
+    # Act
+    warns = check_grid(GOOD, 1, confidences=confidences)
+    # Assert
+    assert any("low OCR confidence 0.42" in w for w in warns)
