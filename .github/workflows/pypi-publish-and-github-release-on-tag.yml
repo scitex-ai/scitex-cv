@@ -1,44 +1,30 @@
 name: release
 
-# Tag-driven release pipeline — SELF-HOSTED (Spartan CPU) via the scitex-ci SIF.
+# Tag-driven release pipeline:
 #
-# The intended operator flow is:
+#     git tag vX.Y.Z <commit> && git push origin vX.Y.Z
 #
-#     git tag vX.Y.Z && git push origin vX.Y.Z
+#   1. preflight    — the tag, the project version and the changelog agree, and
+#                     PyPI does not have this version yet. The tag is resolved
+#                     to one commit, which every later job uses.
+#   2. test         — full pytest matrix on that commit.
+#      read-tables  — the table reader with its real models, no skips allowed.
+#   3. build        — wheel + sdist, checked with twine.
+#   4. publish      — PyPI trusted publishing (OIDC, no stored token).
+#   5. release      — GitHub Release with the CHANGELOG section + artifacts.
 #
-# Everything else fires automatically:
+# Each step needs the one before it, so nothing is published unless the tests
+# and the build passed on the tagged commit.
 #
-#   1. test          — matrix pytest INSIDE the SIF. Must pass or the pipeline
-#                      halts; nothing is published until tests are green on the
-#                      tagged commit.
-#   2. build         — wheel + sdist built INSIDE the SIF, uploaded as artifact.
-#   3. publish       — PyPI via MANUAL OIDC trusted publishing INSIDE the SIF.
-#   4. release       — GitHub Release with CHANGELOG notes + artifacts.
+# Every job runs on GitHub-hosted runners. The previous version built and
+# published in an Apptainer image on the retired Spartan nodes, through paths
+# (/data/gpfs, ~/.env-3.11/bin/apptainer) that the current runners do not have.
+# The PyPI trusted publisher is matched by repository, this file's name and the
+# `pypi` environment, so do not rename this file.
 #
-# develop→main promotion is a DELIBERATE, separate PR (operator policy);
-# this pipeline never auto-syncs main.
+# develop→main promotion is a deliberate, separate PR; this never syncs main.
 #
-# WHY the SIF (operator standardization 2026-06-18, fleet canary 2026-06-21):
-# the Spartan compute runners have NO Python on the bare node, so the old
-# `actions/setup-python@v5` step failed at init ("version 3.x not found for
-# this OS"). The working pytest-matrix CI runs INSIDE the pre-built, reused
-# scitex-ci SIF (`apptainer exec ci-cpu.sif`), which bakes python 3.11/3.12/
-# 3.13 + pip + uv + fd at /opt/venv-<ver>. This release pipeline mirrors that:
-#   - test/build run `bash .github/ci/exec-in-sif.sh <inner>.sh <pyver>`.
-#   - publish CANNOT use pypa/gh-action-pypi-publish (a Docker action; the
-#     compute nodes have no Docker), so it does MANUAL OIDC trusted publishing
-#     inside the SIF (.github/ci/publish-in-sif.sh): GitHub OIDC JWT →
-#     PyPI mint-token → twine upload. Trust config on PyPI is unchanged.
-#   - actions/checkout, upload/download-artifact, codecov are JS actions and
-#     run fine on the self-hosted runner.
-# fail-loud: a missing SIF/shim/interpreter is a HARD error, never a
-# bare-runner fallback.
-#
-# runs-on driven by repo Actions Variable CI_RUNS_ON; SIF + apptainer paths
-# come from SCITEX_CI_SIF / SCITEX_CI_APPTAINER (same as pytest-matrix).
-#
-# Manual re-run: the workflow also accepts a `version` input via
-# workflow_dispatch so you can re-publish without re-tagging.
+# Manual re-run: workflow_dispatch with an existing tag.
 
 on:
   push:
@@ -46,150 +32,158 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Tag to publish (e.g. v0.10.19) — must already exist on the repo'
+        description: 'Existing vX.Y.Z tag to publish'
         required: true
         type: string
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
 env:
-  SCITEX_CI_APPTAINER: ${{ vars.SCITEX_CI_APPTAINER }}
-  SCITEX_CI_SIF: ${{ vars.SCITEX_CI_SIF }}
+  RELEASE_TAG: ${{ inputs.version || github.ref_name }}
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.identity.outputs.tag }}
+      commit: ${{ steps.identity.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: identity
+        name: Check the tag, project version, changelog and PyPI
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          PROJECT=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          if [ "$VERSION" != "$PROJECT" ]; then
+            echo "::error::tag $RELEASE_TAG does not match project version $PROJECT"
+            exit 1
+          fi
+          if ! grep -qF "## [$VERSION]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+          STATUS=$(curl -sS -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/scitex-cv/$VERSION/json")
+          if [ "$STATUS" != 404 ]; then
+            echo "::error::expected 404 for scitex-cv $VERSION on PyPI, got $STATUS"
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   test:
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","Linux","X64","scitex-ci"]') }}
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - name: Resolve version
-        id: ver
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            v="${GITHUB_REF#refs/tags/}"
-          else
-            v="${{ inputs.version }}"
-          fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ver.outputs.version }}
-          fetch-depth: 0
-      # Mirror ci.yml's pytest-matrix: deps via uv on the BARE spartan-cpu node.
-      # scitex-cv's only system dep is cv2's import-time shared libs
-      # (libxcb/libgl/libglib); those exist on the bare node but NOT in the
-      # reused ci-cpu.sif, so `import cv2` (hence every test module) fails inside
-      # the SIF. Running on the bare node — exactly where the passing PR CI runs
-      # — avoids that gap. uv provides Python (no setup-python tool-cache need).
+          ref: ${{ needs.preflight.outputs.commit }}
       - uses: astral-sh/setup-uv@v3
         with:
+          enable-cache: true
           cache-dependency-glob: pyproject.toml
       - name: Install (.[all,dev]) + pytest
         run: |
           set -euo pipefail
           uv venv --python ${{ matrix.python-version }} .venv
           uv pip install --python .venv/bin/python -e ".[all,dev]"
+          export PATH="$PWD/.venv/bin:$PATH"
           .venv/bin/python -m pytest tests/
 
+  read-tables:
+    needs: preflight
+    uses: ./.github/workflows/read-tables.yml
+    with:
+      ref: ${{ needs.preflight.outputs.commit }}
+
   build:
-    needs: test
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","Linux","X64","scitex-ci"]') }}
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
+    needs: [preflight, test, read-tables]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Resolve version
-        id: ver
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            v="${GITHUB_REF#refs/tags/}"
-          else
-            v="${{ inputs.version }}"
-          fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ver.outputs.version }}
-          fetch-depth: 0
-      # Build INSIDE the SIF (no setup-python on the bare Spartan node).
-      # build-in-sif.sh installs the `build` frontend into a writable --target
-      # inside the SIF, then `python -m build` → dist/. fail-loud on empty dist.
-      - name: Build wheel + sdist in the CI SIF (apptainer exec)
-        run: bash .github/ci/exec-in-sif.sh build-in-sif.sh 3.12
-      # upload-artifact is a JS action — runs fine on the self-hosted runner.
+          ref: ${{ needs.preflight.outputs.commit }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the wheel + sdist
+        run: |
+          set -euo pipefail
+          python -m pip install build twine
+          python -m build --outdir dist
+          python -m twine check --strict dist/*
+          VERSION="${RELEASE_TAG#v}"
+          test -f "dist/scitex_cv-$VERSION-py3-none-any.whl"
+          test -f "dist/scitex_cv-$VERSION.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
 
   publish:
     needs: build
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","Linux","X64","scitex-ci"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: pypi
       url: https://pypi.org/p/scitex-cv
-    # id-token: write is what populates ACTIONS_ID_TOKEN_REQUEST_{TOKEN,URL},
-    # which publish-in-sif.sh uses to mint the OIDC JWT. Keep it.
     permissions:
       id-token: write
     steps:
-      # Need the repo checked out so .github/ci/exec-in-sif.sh +
-      # publish-in-sif.sh are on disk (the build job uploaded only dist/).
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist
-      # Manual OIDC trusted publishing INSIDE the SIF — pypa/gh-action-pypi-
-      # publish is a Docker action and the Spartan compute nodes have no Docker.
-      # publish-in-sif.sh: GitHub OIDC JWT (audience=pypi) → PyPI mint-token →
-      # twine upload dist/*. apptainer exec (no --cleanenv) passes the
-      # ACTIONS_ID_TOKEN_REQUEST_* env vars into the SIF. fail-loud at each step.
-      - name: Publish to PyPI via manual OIDC trusted publishing in the SIF
-        run: bash .github/ci/exec-in-sif.sh publish-in-sif.sh 3.12
+      # Pinned to a commit: this step holds the publishing identity.
+      - name: Publish to PyPI (trusted publishing)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
 
   release:
-    needs: [build, publish]
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","Linux","X64","scitex-ci"]') }}
+    needs: [preflight, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.build.outputs.version }}
+          ref: ${{ needs.preflight.outputs.commit }}
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist
       - name: Extract release notes from CHANGELOG.md
         run: |
-          VERSION="${{ needs.build.outputs.version }}"
-          VERSION="${VERSION#v}"
-          awk -v v="$VERSION" '
+          set -euo pipefail
+          awk -v v="${RELEASE_TAG#v}" '
             $0 ~ "^## \\[" v "\\]" {p=1; next}
             p && /^## \[/ {exit}
             p
-          ' CHANGELOG.md > release-notes.md || true
-          if [ ! -s release-notes.md ]; then
-            echo "Release v${VERSION}. See CHANGELOG.md for details." > release-notes.md
-          fi
-      # The `release` job runs on the self-hosted Spartan runner, where
-      # $HOME=/home/ywatanabe is shared with the operator's account. `gh` loads
-      # that account's machine-local config at startup, and there it ABORTS:
-      #   failed to create root command: failed to read configuration:
-      #   invalid config file /home/ywatanabe/.config/gh/config.yml: invalid yaml
-      # That happens during config-load, BEFORE gh ever reads GH_TOKEN -- which
-      # is why the token below (already the correct built-in one) never helped,
-      # and why no PAT would help either. The cure is to stop depending on the
-      # runner's `gh` at all: this JS action calls the GitHub Releases API
-      # directly with the built-in per-run ${{ github.token }} that Actions
-      # injects (the job already grants `permissions: contents: write`).
-      # Same fix as scitex-ui#68 / scitex-writer / scitex-todo / scitex-dev /
-      # scitex-agent-container (ci-gh-selfhosted-release-guard).
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.build.outputs.version }}
-          name: ${{ needs.build.outputs.version }}
+          tag_name: ${{ needs.preflight.outputs.tag }}
+          name: ${{ needs.preflight.outputs.tag }}
           body_path: release-notes.md
           files: dist/*
           fail_on_unmatched_files: true
