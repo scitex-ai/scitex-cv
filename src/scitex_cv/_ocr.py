@@ -22,6 +22,8 @@ not exist, and reading it is enough to stop someone doing the work.
 
 from __future__ import annotations
 
+import os
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple, Union
@@ -77,7 +79,36 @@ def _get_reader(languages: Tuple[str, ...], gpu: bool):
     pulled in when OCR is actually requested.
     """
     easyocr = _import_easyocr()
-    return easyocr.Reader(list(languages), gpu=gpu)
+    with _exclusive_model_store():
+        return easyocr.Reader(list(languages), gpu=gpu)
+
+
+@contextmanager
+def _exclusive_model_store():
+    """Serialise EasyOCR model downloads across processes on one machine.
+
+    ``easyocr.Reader`` downloads a missing model to a FIXED path
+    (``<EASYOCR_MODULE_PATH or ~/.EasyOCR>/model/temp.zip``), extracts it and
+    deletes the zip. Two processes building their first Reader at once (two
+    parallel jobs, or two test legs on one runner) race on that one file and
+    the loser fails with ``FileNotFoundError: .../temp.zip``. A POSIX advisory
+    lock beside the model store makes the second process wait and then find
+    the model already present. Where ``fcntl`` is unavailable (Windows) the
+    Reader is built unguarded, exactly as before.
+    """
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    root = Path(os.environ.get("EASYOCR_MODULE_PATH") or Path.home() / ".EasyOCR")
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / ".scitex-cv-download.lock", "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def _import_easyocr():
