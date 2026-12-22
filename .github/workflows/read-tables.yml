@@ -1,0 +1,68 @@
+name: read-tables
+
+# Runs the read_tables tests for real: the `tables` extra, the single OpenCV
+# wheel it needs, and the pinned models. The general pytest jobs skip these
+# tests because they have no models, so this job fails if any of them skips.
+#
+# Models: ~38 MB, cached by the file that pins their URLs and SHA-256 hashes.
+# `scitex-cv models fetch` checks the hashes on every run, cached or not.
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Commit or tag to test'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  read-tables:
+    name: read-tables-on-ubuntu-py3.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SCITEX_CV_MODELS_DIR: ${{ github.workspace }}/.models
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - name: Install the tables extra
+        run: |
+          set -euo pipefail
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e ".[tables]" pytest
+      - name: Keep only the OpenCV contrib-headless wheel (the documented repair)
+        run: |
+          set -euo pipefail
+          uv pip uninstall --python .venv/bin/python opencv-python opencv-python-headless opencv-contrib-python
+          uv pip install --python .venv/bin/python --reinstall --no-deps opencv-contrib-python-headless
+          .venv/bin/python -c "import cv2; cv2.ximgproc; print(cv2.__version__)"
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: table-models-${{ hashFiles('src/scitex_cv/_tables/_models.py') }}
+      - name: Fetch the models (kept when the cached hash is right)
+        run: .venv/bin/scitex-cv models fetch
+      - name: Run the read_tables tests
+        run: .venv/bin/python -m pytest tests/scitex_cv/_tables/test__read_tables.py -v -rs --junitxml=read-tables.xml
+      - name: Fail if any test was skipped
+        run: |
+          .venv/bin/python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          suite = ET.parse("read-tables.xml").getroot().find("testsuite")
+          ran, skipped = int(suite.get("tests")), int(suite.get("skipped"))
+          print(f"tests={ran} skipped={skipped}")
+          raise SystemExit(ran == 0 or skipped != 0)
+          PY
