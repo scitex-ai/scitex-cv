@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-22
+
 ### Fixed
 
 - **A table with light grey rules is read as one table.** Only dark pixels counted as lines, so the white space between its columns looked like the gap between two tables, and each column came back as a table of its own. Lines are now measured against the paper, and a space that two or more ruling lines cross is never a gap.
