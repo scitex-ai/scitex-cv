@@ -42,6 +42,10 @@ _OPENCV_FIX = (
 )
 
 
+#: How much darker than the paper (0-255) a pixel must be to count as ink.
+_INK_CONTRAST = 40.0
+
+
 def check_opencv() -> None:
     """Raise ``ImportError`` with the fix when ``cv2.ximgproc`` is missing."""
     import cv2
@@ -269,6 +273,12 @@ def read_table_rapid(
     return t
 
 
+def _rules_across(ink: np.ndarray) -> int:
+    """How many horizontal lines run across the whole width of an ink mask."""
+    ruled = ink.mean(axis=1) >= 0.95
+    return int(np.count_nonzero(ruled & ~np.concatenate(([False], ruled[:-1]))))
+
+
 def split_side_by_side(rgb: np.ndarray, bbox: BBox, min_gap: int = 12) -> List[BBox]:
     """Split a detected box at blank vertical gaps between ruled tables.
 
@@ -277,15 +287,18 @@ def split_side_by_side(rgb: np.ndarray, bbox: BBox, min_gap: int = 12) -> List[B
     page, mis-places whole columns depending on a 1-pixel shift of the crop.
     Reading each part separately and joining them back (:func:`join_side_by_side`)
     is stable. A gap is a run of at least ``min_gap`` columns with (almost)
-    no dark pixels, strictly inside the box.
+    no ink, strictly inside the box, that no ruling lines cross: the
+    white space between two columns of one table has its row rules, however
+    light, running through it.
     """
     x1, y1, x2, y2 = (int(round(v)) for v in bbox)
     region = rgb[max(0, y1) : y2, max(0, x1) : x2]
     if region.size == 0:
         return [bbox]
     gray = region.mean(axis=2) if region.ndim == 3 else region
-    ink = (gray < 128).sum(axis=0)
-    blank = ink <= max(1, int(0.02 * region.shape[0]))
+    # Darker than the paper, not dark: many tables have light grey rules.
+    ink = gray < float(np.median(gray)) - _INK_CONTRAST
+    blank = ink.sum(axis=0) <= max(1, int(0.02 * region.shape[0]))
     # blank runs [a, b) that do not touch either edge of the box
     gaps = []
     x, w = 0, len(blank)
@@ -294,7 +307,7 @@ def split_side_by_side(rgb: np.ndarray, bbox: BBox, min_gap: int = 12) -> List[B
             a = x
             while x < w and blank[x]:
                 x += 1
-            if a > 0 and x < w and x - a >= min_gap:
+            if a > 0 and x < w and x - a >= min_gap and _rules_across(ink[:, a:x]) < 2:
                 gaps.append((a, x))
         else:
             x += 1
