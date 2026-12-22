@@ -40,7 +40,8 @@ scitex_cv/
 ├── _transform.py      ← geometric transforms (resize, crop, rotate)
 ├── _filters.py        ← blur, sharpen, edge-detect filters
 ├── _draw.py           ← annotation helpers (draw boxes, text, masks)
-└── _ocr.py            ← image → text (EasyOCR; optional `ocr` extra)
+├── _ocr.py            ← image → text (EasyOCR; optional `ocr` extra)
+└── _tables/           ← image → tables with cell boxes and checks (optional `tables` extra)
 ```
 
 Thin, opinionated wrapper around PIL + OpenCV — every public name in
@@ -97,9 +98,25 @@ cv.polylines(img, points=np.array([[0, 0], [100, 0], [100, 100]]))
 cv.ocr("scan.png")                       # → recognized text (str)
 cv.ocr(img, languages=("en",))           # in-memory array, English only
 cv.ocr(img, detail=True)                 # → [(bbox, text, confidence), ...]
+
+# Tables (image-only PDF pages; optional `tables` extra, then `scitex-cv models fetch` once)
+tables = cv.read_tables("page.png")      # → [Table]; CPU ONNX, no download at read time
+tables[0].rows, tables[0].df, tables[0].warnings   # grid, DataFrame, failed checks
+cv.read_tables("page.png", vlm=my_vlm)   # VLM fallback; disagreeing cells flagged
+```
+
+```bash
+scitex-cv tables read report.pdf --page 1 --json
 ```
 
 </details>
+
+## Environment Variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SCITEX_CV_MODELS_DIR` | `$SCITEX_DIR/cv/models` (`~/.scitex/cv/models`) | Local ONNX models for `read_tables`. Filled once by `scitex-cv models fetch`; never downloaded at read time. |
+| `SCITEX_DIR` | `~/.scitex` | Ecosystem-wide user root. |
 
 ## Demo
 

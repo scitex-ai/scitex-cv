@@ -11,6 +11,8 @@ Provides reusable cv2-based utilities for image processing:
 - OCR: ocr (image -> text via EasyOCR; optional `ocr` extra)
 - OCR: ocr_surya (image -> structured layout+text via a Surya-2 llama-server;
   no torch, so it runs on GPUs current torch wheels ship no kernels for)
+- Tables: read_tables (image -> list of Table with cells, boxes and checks;
+  CPU ONNX engine, optional VLM cross-check; optional `tables` extra)
 
 Example
 -------
@@ -75,6 +77,11 @@ _SUBMODULE_BY_NAME = {
     "PageReading": "._document",
     "read_document": "._document",
     "sidecar_path_for": "._document",
+    "read_tables": "._tables",
+    "Table": "._tables",
+    "TableCell": "._tables",
+    "VLM_TABLE_PROMPT": "._tables",
+    "parse_number": "._tables",
 }
 
 
@@ -130,6 +137,12 @@ __all__ = [
     "DocumentReading",
     "PageReading",
     "sidecar_path_for",
+    # Tables — table structure from an image (optional `tables` extra)
+    "read_tables",
+    "Table",
+    "TableCell",
+    "VLM_TABLE_PROMPT",
+    "parse_number",
 ]
 
 # EOF
