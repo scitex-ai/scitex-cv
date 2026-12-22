@@ -13,8 +13,31 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-import matplotlib.pyplot as plt
 import numpy as np
+
+_TITLE_CARD_EXTRA_HINT = (
+    "matplotlib is required to render title cards but is not installed. "
+    "Install it with the 'title-card' extra: pip install 'scitex-cv[title-card]'"
+)
+
+
+def _import_pyplot():
+    """Import matplotlib.pyplot lazily, raising an actionable error when absent."""
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError as exc:  # dependency genuinely absent
+        raise ImportError(_TITLE_CARD_EXTRA_HINT) from exc
+    return plt
+
+
+def _import_mcolors():
+    """Import matplotlib.colors lazily, raising an actionable error when absent."""
+    try:
+        import matplotlib.colors as mcolors
+    except ImportError as exc:  # dependency genuinely absent
+        raise ImportError(_TITLE_CARD_EXTRA_HINT) from exc
+    return mcolors
+
 
 # SciTeX brand colors (using matplotlib-compatible RGBA tuples)
 _BRAND_COLORS = {
@@ -52,7 +75,7 @@ def _create_gradient_background(
     np.ndarray
         RGB image array (height, width, 3).
     """
-    import matplotlib.colors as mcolors
+    mcolors = _import_mcolors()
 
     # Convert hex to RGB
     c1 = np.array(mcolors.to_rgb(color1))
@@ -119,6 +142,8 @@ def create_title_card(
     Path
         Path to generated image.
     """
+    plt = _import_pyplot()
+
     # Set up figure
     fig_width = width / dpi
     fig_height = height / dpi
@@ -277,6 +302,8 @@ def create_closing(
     Path
         Path to generated image.
     """
+    plt = _import_pyplot()
+
     fig_width = width / dpi
     fig_height = height / dpi
     fig, ax = plt.subplots(figsize=(fig_width, fig_height), dpi=dpi)

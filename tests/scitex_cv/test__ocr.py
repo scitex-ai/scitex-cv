@@ -7,6 +7,9 @@ Interface/dispatch tests run without the heavy engine. The real OCR path
 """
 
 import importlib.util
+import os
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -42,9 +45,7 @@ def word_image():
     img = np.full((80, 320, 3), 255, dtype=np.uint8)
     import cv2
 
-    cv2.putText(
-        img, "HELLO", (20, 55), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (0, 0, 0), 4
-    )
+    cv2.putText(img, "HELLO", (20, 55), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (0, 0, 0), 4)
     return img
 
 
@@ -109,6 +110,39 @@ class TestReaderCache:
         # Assert — the cache key must include gpu, or a caller overriding the
         # probe would silently receive the other device's reader.
         assert _get_reader(langs, False) is cpu_reader
+
+
+_HOLD_LOCK_AND_PROBE = """
+import fcntl, os, sys
+from scitex_cv._ocr import _exclusive_model_store
+lock = os.path.join(os.environ["EASYOCR_MODULE_PATH"], ".scitex-cv-download.lock")
+with _exclusive_model_store():
+    with open(lock, "a") as other:
+        try:
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("held")
+        else:
+            print("free")
+"""
+
+
+class TestModelStoreLock:
+    def test_second_holder_is_excluded_while_a_reader_is_built(self, tmp_path):
+        # Arrange — a real process, with the model store pointed at tmp_path
+        # through EasyOCR's own variable, so nothing touches ~/.EasyOCR.
+        pytest.importorskip("fcntl")
+        env = {**os.environ, "EASYOCR_MODULE_PATH": str(tmp_path)}
+        # Act
+        result = subprocess.run(
+            [sys.executable, "-c", _HOLD_LOCK_AND_PROBE],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        # Assert
+        assert result.stdout.strip() == "held"
 
 
 class TestGpuProbe:
