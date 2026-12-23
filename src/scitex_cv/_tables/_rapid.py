@@ -25,6 +25,7 @@ import numpy as np
 
 from ._checks import check_grid, count_header_rows
 from ._html import cells_to_grid, parse_html_table
+from ._install import import_rapid_table
 from ._models import model_paths
 from ._types import METHOD_RAPID, BBox, Cell, Table
 
@@ -59,7 +60,7 @@ def _engines(models_dir: Optional[str]):
     """Build (and cache) the OCR and table-structure engines from local files."""
     paths = model_paths(models_dir)
     try:
-        from rapid_table import ModelType, RapidTable, RapidTableInput
+        rapid_table = import_rapid_table()
         from rapidocr import RapidOCR
     except ImportError as e:  # pragma: no cover - depends on the environment
         raise ImportError(_EXTRA_HINT) from e
@@ -70,9 +71,9 @@ def _engines(models_dir: Optional[str]):
         "Global.log_level": "warning",
     }
     ocr = RapidOCR(params=ocr_params)
-    table = RapidTable(
-        RapidTableInput(
-            model_type=ModelType.SLANETPLUS,
+    table = rapid_table.RapidTable(
+        rapid_table.RapidTableInput(
+            model_type=rapid_table.ModelType.SLANETPLUS,
             model_dir_or_path=str(paths["table"]),
             use_ocr=True,
             ocr_params=ocr_params,  # explicit paths: RapidTable must not fetch

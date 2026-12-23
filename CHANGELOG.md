@@ -7,6 +7,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-23
+
+### Fixed
+
+- **`read_tables` works from a read-only installation.** `rapid_table` creates an empty `models` folder beside its own code when it is imported, so in a container with read-only packages every reading failed with `Read-only file system`, although all model files were given.
+
 ## [0.5.1] — 2026-12-22
 
 ### Fixed
