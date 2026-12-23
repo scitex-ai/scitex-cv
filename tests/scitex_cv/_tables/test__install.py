@@ -80,3 +80,22 @@ def test_creating_folders_is_as_before_after_the_import(tmp_path):
     result = _run(tmp_path, "models", 0o755, code)
     # Assert
     assert result.stdout.split() == ["True", "True"]
+
+
+@pytest.mark.parametrize("given, seen", [(None, "1"), ("0", "0")])
+def test_usage_events_are_off_before_the_import_unless_the_caller_decides(tmp_path, given, seen):
+    # Arrange
+    (tmp_path / "rapid_table").mkdir()
+    (tmp_path / "rapid_table" / "__init__.py").write_text(
+        "import os\nSEEN = os.environ.get('ORT_DISABLE_TELEMETRY')\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+    env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), *(p for p in sys.path if p)])
+    env.update({} if given is None else {"ORT_DISABLE_TELEMETRY": given})
+    # Act
+    result = subprocess.run(
+        [sys.executable, "-c", TRY.replace("READY", "SEEN")],
+        env=env, capture_output=True, text=True,
+    )
+    # Assert
+    assert result.stdout.strip() == seen

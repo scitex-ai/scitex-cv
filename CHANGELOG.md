@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **`read_tables` works from a read-only installation.** `rapid_table` creates an empty `models` folder beside its own code when it is imported, so in a container with read-only packages every reading failed with `Read-only file system`, although all model files were given.
+- **`read_tables` sends no usage events.** The official `onnxruntime` wheels for Linux report usage to Microsoft by default (no file contents, according to its Privacy.md). `ORT_DISABLE_TELEMETRY=1` is now set before it is loaded, unless the environment already says something else.
 
 ## [0.5.1] — 2026-12-22
 
