@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scitex-cv"
-version = "0.4.0"
+version = "0.5.2"
 description = "Small cv2/Pillow image-processing utilities (load/save, resize/rotate/crop, blur/sharpen/edge, drawing) — standalone module from the SciTeX ecosystem"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -27,7 +27,11 @@ dependencies = [
     # (imshow etc.); install `opencv-python` yourself if you need it.
     "opencv-python-headless",
     "Pillow",
+    "click>=8.0",  # the `scitex-cv` CLI (tables read, models fetch/list)
 ]
+
+[project.scripts]
+scitex-cv = "scitex_cv._cli:main"
 
 [project.optional-dependencies]
 ocr = [
@@ -39,6 +43,32 @@ pdf = [
     # because the image primitives never need it.
     "pymupdf",
 ]
+tables = [
+    # scitex_cv.read_tables: table structure from an image (CPU, ONNX).
+    # img2table finds the table boxes with OpenCV line detection; RapidTable
+    # (SLANet-plus) reads the cell structure; RapidOCR (PP-OCRv6) reads the
+    # cell text. All Apache-2.0 / MIT, weights included.
+    "rapid-table>=3.0",
+    "rapidocr>=3.4",  # RapidOCR 3.x (rapid-table 3 imports `rapidocr`, not `rapidocr_onnxruntime`)
+    "onnxruntime>=1.17",
+    "img2table>=1.4",
+    # OpenCV conflict: rapid-table pulls `opencv-python`, rapidocr pulls
+    # `opencv-python-headless`, img2table pulls `opencv-contrib-python`. All
+    # four wheels write the same `cv2/` package, so the last one installed
+    # wins. img2table needs `cv2.ximgproc`, which only the contrib wheels
+    # carry. After installing this extra, keep ONLY the contrib-headless wheel:
+    #   pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
+    #   pip install --force-reinstall --no-deps opencv-contrib-python-headless
+    # read_tables() checks for `cv2.ximgproc` and prints the same fix.
+    "opencv-contrib-python-headless",
+    "pandas",
+    "pymupdf",  # `scitex-cv tables read <pdf>` renders the page first
+]
+title-card = [
+    # Opening/closing title-card rendering in scitex_cv._dev._title_card;
+    # imported behind a try/except ImportError guard with an install hint.
+    "matplotlib",
+]
 dev = [
     "pytest",
     "pytest-cov",
@@ -46,7 +76,7 @@ dev = [
     "coverage>=7.0",         # subprocess coverage wiring
     "ruff",
     "scitex-dev[cli-audit]>=0.11.7",  # tests/develop/test_audit.py
-    "matplotlib",            # tests/scitex_cv/_dev/test__compose.py + src/scitex_cv/_dev/_title_card.py
+    "matplotlib",            # tests/scitex_cv/_dev/test__compose.py (title-card tests)
 ]
 docs = [
     "sphinx>=7.0",
@@ -64,7 +94,7 @@ all = [
     # Note this makes `[all]` heavy: easyocr pulls torch. The alternative —
     # keeping ocr out — means `[all]` does not mean all, which is the worse
     # surprise. The Surya engine needs no extra at all (it is an HTTP call).
-    "scitex-cv[dev,docs,ocr,pdf]",
+    "scitex-cv[dev,docs,ocr,pdf,tables,title-card]",
 ]
 
 [project.urls]

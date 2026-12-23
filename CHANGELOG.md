@@ -7,6 +7,50 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-23
+
+### Fixed
+
+- **`read_tables` works from a read-only installation.** `rapid_table` creates an empty `models` folder beside its own code when it is imported, so in a container with read-only packages every reading failed with `Read-only file system`, although all model files were given.
+- **`read_tables` sends no usage events.** The official `onnxruntime` wheels for Linux report usage to Microsoft by default (no file contents, according to its Privacy.md). `ORT_DISABLE_TELEMETRY=1` is now set before it is loaded, unless the environment already says something else.
+
+## [0.5.1] — 2026-12-22
+
+### Fixed
+
+- **A table with light grey rules is read as one table.** Only dark pixels counted as lines, so the white space between its columns looked like the gap between two tables, and each column came back as a table of its own. Lines are now measured against the paper, and a space that two or more ruling lines cross is never a gap.
+
+## [0.5.0] — 2026-12-22
+
+### Added
+
+- **`read_tables()` — table structure from an image, for scanned / image-only PDF pages.** Returns `Table` objects with the grid, a DataFrame, HTML, the table box, every cell's box/text/OCR confidence, the method, and warnings. CPU engine: img2table ruling-line detection, RapidTable SLANet-plus structure, RapidOCR PP-OCRv6 text (ONNX, Apache-2.0 weights). On the 静岡労働局 monthly report page 1 it reads 54 of 54 values with every check passing, in 4.4 s per page on CPU.
+- **OCR text is placed into the grid by cell geometry**, using the column and row intervals of the body cells. RapidTable's own text matching pasted three year labels into one spanning header cell and `9月 10月` into one cell beside an empty one; each re-placement is listed in `Table.notes`.
+- **Side-by-side tables that share their rows are read separately and joined.** Read as one very wide table, the structure model mis-placed whole columns depending on a one-pixel shift of the crop.
+- **Consistency checks** (ragged rows, empty column, header count vs value count, repeated header cells, non-numeric value in a numeric column, two numbers in one cell, low OCR confidence). Each failure is a warning; `Table.ok` is true only when there are none.
+- **Optional VLM fallback** (`engine="auto"`, `vlm=` a `png_bytes -> html` callable; `VLM_TABLE_PROMPT`). When the CPU reading fails a check, the VLM reads the crop and the two are compared cell by cell. A cell they disagree on is flagged with both candidates and left empty; it is never resolved silently.
+- **Local model store, no download at read time.** Models load by explicit path from `$SCITEX_CV_MODELS_DIR` or `~/.scitex/cv/models`. `scitex-cv models fetch` is the only network access and checks SHA-256.
+- **`scitex-cv` CLI**: `tables read <image|pdf> [--page N] [--json]`, `models list`, `models fetch`, `dev list-python-apis`.
+- **New `tables` extra**, needed by `read_tables()`. Fetch the models once with `scitex-cv models fetch`. See Known issues for its OpenCV packages.
+- New `title-card` extra (matplotlib) for the title-card images; matplotlib is now imported only when one is drawn (#34).
+- New base dependency: `click`, for the CLI.
+
+### Fixed
+
+- `is_layout_only()` accepts the `SuryaReading` that `ocr_surya()` returns. Any other type now raises a `TypeError` that says what to pass, where it used to raise an `AttributeError` (#27).
+- Two processes loading EasyOCR for the first time no longer break each other's model download: a file lock makes the second one wait (#34).
+- CI installs exactly the extras each job names, with no fallback to a smaller set, and runs on the current runners (#34). The `read_tables` tests now run in CI with the real models.
+- The release workflow builds and publishes on GitHub-hosted runners; the machines it used before are retired.
+
+### Known issues
+
+- **The `tables` extra installs four OpenCV packages that overwrite each other:** `opencv-python`, `opencv-python-headless`, `opencv-contrib-python` and `opencv-contrib-python-headless` all write the same `cv2/` folder, and the last one installed wins. `read_tables()` needs `cv2.ximgproc`, which only the two contrib packages have. If it reports that `cv2.ximgproc` is missing, keep only one:
+
+  ```bash
+  pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
+  pip install --force-reinstall --no-deps opencv-contrib-python-headless
+  ```
+
 ## [0.4.0] — 2026-08-10
 
 ### Added
