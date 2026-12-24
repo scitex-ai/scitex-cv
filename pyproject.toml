@@ -106,7 +106,7 @@ Documentation = "https://scitex-cv.readthedocs.io"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scitex_cv = ["_skills/**/*.md"]
+scitex_cv = ["_skills/**/*.md", "_cli_audit_dict.yaml"]
 
 [project.entry-points."scitex_dev.skills"]
 scitex-cv = "scitex_cv"
