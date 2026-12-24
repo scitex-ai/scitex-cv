@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`read_text`: lines of text with their rectangles, read by a vision-language model.** The caller passes the model as a callable, as for `read_tables`; `VLM_TEXT_PROMPT` and `VLM_TEXT_SCHEMA` are what it should send. Rectangles come back in pixels. An answer of another form raises `UnreadableAnswer` with the reason and is never repaired.
+
 ## [0.5.2] — 2026-12-23
 
 ### Fixed
