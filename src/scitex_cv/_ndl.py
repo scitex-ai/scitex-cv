@@ -84,15 +84,18 @@ def fetch_ndl_models(folder: str | os.PathLike | None = None) -> Path:
     Returns the folder: *folder*, else ``SCITEX_CV_NDL_MODELS``, else the user's
     cache. A file whose checksum is not the published one is never kept.
     """
-    place = _folder(folder)
+    return _fetch(_folder(folder), MODELS_FROM, MODELS.values())
+
+
+def _fetch(place: Path, base: str, files) -> Path:
     place.mkdir(parents=True, exist_ok=True)
-    for name, digest in MODELS.values():
+    for name, digest in files:
         path = place / name
         if path.is_file() and _digest(path) == digest:
             continue
         unfinished = path.with_suffix(".unfinished")
         try:
-            urllib.request.urlretrieve(MODELS_FROM + name, unfinished)  # noqa: S310 - https, checked below
+            urllib.request.urlretrieve(base + name, unfinished)  # noqa: S310 - checked below
             if _digest(unfinished) != digest:
                 raise ValueError(f"{name}: not the file the library published (checksum)")
             unfinished.replace(path)
@@ -140,13 +143,14 @@ def read_lines(
     *,
     models: str | os.PathLike | None = None,
     threads: int = 2,
-    least: float = 0.1,
+    least: float = 0.25,
 ) -> list[TextLine]:
     """The lines of Japanese text on a picture (BGR or grey), from top to bottom.
 
     Printed text and, less surely, handwriting; vertical lines too. *models* is
     the folder with the models (else ``SCITEX_CV_NDL_MODELS``, else the user's
-    cache). *least* is the confidence below which a line is no line.
+    cache). *least* is the confidence below which a line is no line; 0.25 is
+    what NDLOCR-Lite itself uses.
     """
     if image.ndim not in (2, 3) or image.size == 0:
         raise ValueError("expected a grey or colour image with pixels")
