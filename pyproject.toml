@@ -71,9 +71,9 @@ title-card = [
 ]
 dev = [
     "pytest",
-    "pytest-cov",
+    "coverage[toml]>=7.10",  # patch = ["subprocess"] below
+    "pytest-cov>=7.0.0",
     "pytest-timeout",        # tests/.github workflow uses --timeout=120
-    "coverage>=7.0",         # subprocess coverage wiring
     "ruff",
     "scitex-dev[cli-audit]>=0.11.7",  # tests/develop/test_audit.py
     "matplotlib",            # tests/scitex_cv/_dev/test__compose.py (title-card tests)
@@ -122,6 +122,7 @@ addopts = ["--disable-warnings"]
 parallel = true
 source = ["scitex_cv"]
 concurrency = ["multiprocessing", "thread"]
+patch = ["subprocess"]
 
 [tool.ruff]
 target-version = "py39"
@@ -149,3 +150,7 @@ ps168_secret_exceptions = ["GH_PERSONAL_ACCESS_TOKEN"]
 dependencies = [
     "scitex-dev>=0.17.8",
 ]
+
+[tool.scitex_dev]
+# EasyOCR's own variable for its model folder; read so that the lock lies beside the models.
+env_allowlist = ["EASYOCR_MODULE_PATH"]
