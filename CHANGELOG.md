@@ -9,7 +9,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **`read_text`: lines of text with their rectangles, read by a vision-language model.** The caller passes the model as a callable, as for `read_tables`; `VLM_TEXT_PROMPT` and `VLM_TEXT_SCHEMA` are what it should send. Rectangles come back in pixels. An answer of another form raises `UnreadableAnswer` with the reason and is never repaired.
+- **`locate_text`: where the lines of text are on a picture, asked of a vision-language model.** The caller passes the model as a callable, as for `read_tables`; `VLM_TEXT_PROMPT` and `VLM_TEXT_SCHEMA` are what it should send. Rectangles come back in pixels. An answer of another form raises `UnreadableAnswer` with the reason and is never repaired. The words beside the rectangles are a by-product: asked for both at once, a model reads worse than asked for the text alone. An empty list means that the model reported no text, not that there is none.
+
+### Fixed
+
+- The test suite wrote a `.pth` file into the environment it ran in that never started coverage in child processes and printed an error in every interpreter without `coverage`. It now works, and is written only where `coverage` is installed.
 
 ## [0.5.2] — 2026-12-23
 

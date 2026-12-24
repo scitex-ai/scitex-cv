@@ -11,7 +11,7 @@ Provides reusable cv2-based utilities for image processing:
 - OCR: ocr (image -> text via EasyOCR; optional `ocr` extra)
 - OCR: ocr_surya (image -> structured layout+text via a Surya-2 llama-server;
   no torch, so it runs on GPUs current torch wheels ship no kernels for)
-- Text: read_text (lines with their rectangles, read by a vision-language model you pass in)
+- Text: locate_text (where the lines of text are, asked of a vision-language model you pass in)
 - Tables: read_tables (image -> list of Table with cells, boxes and checks;
   CPU ONNX engine, optional VLM cross-check; optional `tables` extra)
 
@@ -62,7 +62,7 @@ _SUBMODULE_BY_NAME = {
     "UnreadableAnswer": "._text",
     "VLM_TEXT_PROMPT": "._text",
     "VLM_TEXT_SCHEMA": "._text",
-    "read_text": "._text",
+    "locate_text": "._text",
     "load": "._io",
     "save": "._io",
     "to_bgr": "._io",
@@ -131,7 +131,7 @@ __all__ = [
     "polylines",
     "arrow",
     # Text with its rectangles, read by a vision-language model the caller passes in
-    "read_text",
+    "locate_text",
     "VLM_TEXT_SCHEMA",
     "VLM_TEXT_PROMPT",
     "UnreadableAnswer",

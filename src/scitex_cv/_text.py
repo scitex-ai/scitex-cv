@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 # File: src/scitex_cv/_text.py
-"""Lines of text with their rectangles, read by a vision-language model: ``read_text``.
+"""Where the lines of text are on a picture, asked of a vision-language model: ``locate_text``.
 
 scitex-cv does not talk to any model server. The caller passes ``vlm``, a
 callable that takes PNG bytes and returns the model's answer, as for
 :func:`scitex_cv.read_tables`. :data:`VLM_TEXT_PROMPT` is the instruction it
 should send, :data:`VLM_TEXT_SCHEMA` the JSON schema for servers that can hold
 an answer to one.
+
+Use it for the places. Each line comes with the words the model gave, but asked
+for both at once a model reads worse than asked for the words alone: for a text
+to rely on, ask a second time, for the text only.
+
+A model that thinks before it answers needs room (16,384 tokens, not 2,048). A
+callable that sees its answer cut off at the limit should raise and say so;
+here such an answer is only "not JSON".
 
 The answer is checked, never repaired: what is not a list of lines with a
 rectangle inside the picture raises :class:`UnreadableAnswer`. The check says
@@ -22,7 +30,7 @@ from typing import Callable
 
 import numpy as np
 
-__all__ = ["TextLine", "UnreadableAnswer", "VLM_TEXT_PROMPT", "VLM_TEXT_SCHEMA", "read_text"]
+__all__ = ["TextLine", "UnreadableAnswer", "VLM_TEXT_PROMPT", "VLM_TEXT_SCHEMA", "locate_text"]
 
 #: The rectangles are asked for in thousandths of the picture's width and height.
 SCALE = 1000
@@ -73,11 +81,15 @@ class TextLine:
     box: tuple[int, int, int, int]
 
 
-def read_text(image: np.ndarray, vlm: Callable[[bytes], str]) -> list[TextLine]:
+def locate_text(image: np.ndarray, vlm: Callable[[bytes], str]) -> list[TextLine]:
     """The lines of text on a picture (BGR or grey) with their rectangles, as *vlm* reads them.
 
     Raises :class:`UnreadableAnswer` when the answer has another form. What
     *vlm* itself raises is passed on.
+
+    An empty list means that the model reported no text, not that there is
+    none: models do overlook writing. Where you know of ink on the picture,
+    show it to a person instead of taking it for blank.
     """
     import cv2
 
