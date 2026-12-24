@@ -16,7 +16,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - The package ships its list of command words (`_cli_audit_dict.yaml`). Without it the audit of a package that mounts these commands, such as `scitex`, fails on the word `cv`.
-- The test suite wrote a `.pth` file into the environment it ran in that never started coverage in child processes and printed an error in every interpreter without `coverage`. It now works, and is written only where `coverage` is installed.
+- Running the tests no longer writes a `.pth` file into the site-packages of the
+  environment. That file stayed there afterwards, and every start of Python printed
+  an error where `coverage` was not installed. Child processes are now measured by
+  coverage's own setting in `pyproject.toml`.
 
 ## [0.5.2] — 2026-12-23
 
