@@ -11,6 +11,8 @@ Provides reusable cv2-based utilities for image processing:
 - OCR: ocr (image -> text via EasyOCR; optional `ocr` extra)
 - OCR: ocr_surya (image -> structured layout+text via a Surya-2 llama-server;
   no torch, so it runs on GPUs current torch wheels ship no kernels for)
+- OCR: read_lines (Japanese lines with their rectangles and a confidence per letter;
+  CPU, models of the National Diet Library; optional `ndl` extra), doubtful_letters
 - Tables: read_tables (image -> list of Table with cells, boxes and checks;
   CPU ONNX engine, optional VLM cross-check; optional `tables` extra)
 
@@ -57,6 +59,10 @@ _SUBMODULE_BY_NAME = {
     "edge_detect": "._filters",
     "sharpen": "._filters",
     "threshold": "._filters",
+    "TextLine": "._ndl",
+    "doubtful_letters": "._ndl",
+    "fetch_ndl_models": "._ndl",
+    "read_lines": "._ndl",
     "load": "._io",
     "save": "._io",
     "to_bgr": "._io",
@@ -124,6 +130,11 @@ __all__ = [
     "text",
     "polylines",
     "arrow",
+    # OCR - lines of Japanese with their rectangles (NDLOCR-Lite's models)
+    "read_lines",
+    "TextLine",
+    "doubtful_letters",
+    "fetch_ndl_models",
     # OCR
     "ocr",
     "torch_build_has_kernels_for_local_gpu",

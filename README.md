@@ -25,6 +25,20 @@
 
 ---
 
+## Japanese text with its rectangles
+
+```python
+import scitex_cv as cv
+
+cv.fetch_ndl_models()                      # once, about 157 MB
+for line in cv.read_lines(cv.load("page.png")):
+    print(line.box, line.text, min(line.confidence))
+
+cv.doubtful_letters("特にならない", "好にないです")  # [0, 3, 4, 5]: letters a second reading does not confirm
+```
+
+`pip install 'scitex-cv[ndl]'`. The models are those of [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) 2.0.0 by the National Diet Library, Japan, used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license) applies to the line finder too. Read both before you pass the models on.
+
 ## Installation
 
 ```bash

@@ -43,6 +43,11 @@ pdf = [
     # because the image primitives never need it.
     "pymupdf",
 ]
+# read_lines: the ONNX models of NDLOCR-Lite (National Diet Library, CC BY 4.0),
+# downloaded by fetch_ndl_models(), not part of the wheel.
+ndl = [
+    "onnxruntime>=1.17",
+]
 tables = [
     # scitex_cv.read_tables: table structure from an image (CPU, ONNX).
     # img2table finds the table boxes with OpenCV line detection; RapidTable
@@ -106,7 +111,7 @@ Documentation = "https://scitex-cv.readthedocs.io"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scitex_cv = ["_skills/**/*.md"]
+scitex_cv = ["_skills/**/*.md", "_ndl_letters.txt"]
 
 [project.entry-points."scitex_dev.skills"]
 scitex-cv = "scitex_cv"

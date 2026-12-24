@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`read_lines`: Japanese text with its rectangles, on the CPU.** Each line comes with its box in pixels and a confidence per letter; printed text and, less surely, handwriting. It runs the models of [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) 2.0.0 by the National Diet Library, Japan (CC BY 4.0) with ONNX Runtime (extra `ndl`). The models, about 157 MB, are not in the package: `fetch_ndl_models()` downloads them once from the library and keeps only files with the published checksum; `SCITEX_CV_NDL_MODELS` names a folder that has them. Nothing is downloaded by reading. The backbone of the line finder was distilled from DINOv3, so the [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license) applies to that model as well.
+- **`doubtful_letters`: where two independent readings differ,** to show a person only those letters of a text.
+
 ## [0.5.2] — 2026-12-23
 
 ### Fixed
