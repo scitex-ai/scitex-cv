@@ -150,3 +150,7 @@ ps168_secret_exceptions = ["GH_PERSONAL_ACCESS_TOKEN"]
 dependencies = [
     "scitex-dev>=0.17.8",
 ]
+
+[tool.scitex_dev]
+# EasyOCR's own variable for its model folder; read so that the lock lies beside the models.
+env_allowlist = ["EASYOCR_MODULE_PATH"]
