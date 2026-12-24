@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from scitex_cv._tables import ModelsMissingError, list_models
+from scitex_cv._tables._rapid import check_opencv
 
 FIXTURE = Path(__file__).parent / "fixtures" / "shizuoka-labour-2026-10-p1-ratio-table.png"
 
@@ -32,12 +33,13 @@ pytest.importorskip("img2table", reason=_EXTRA)
 _MODELS_PRESENT = all(m["present"] for m in list_models())
 
 
-def _cv2_has_ximgproc() -> bool:
+def _opencv_is_usable() -> bool:
+    """The program's own check: an overwritten wheel leaves an empty ``cv2.ximgproc``."""
     try:
-        import cv2
+        check_opencv()
     except ImportError:
         return False
-    return hasattr(cv2, "ximgproc")
+    return True
 
 
 pytestmark = [
@@ -46,7 +48,7 @@ pytestmark = [
         reason="table models not in the local model dir: run `scitex-cv models fetch`",
     ),
     pytest.mark.skipif(
-        not _cv2_has_ximgproc(),
+        not _opencv_is_usable(),
         reason="cv2.ximgproc missing: keep only opencv-contrib-python-headless "
         "(see the 'tables' extra in pyproject.toml)",
     ),
