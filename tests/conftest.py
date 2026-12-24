@@ -11,6 +11,7 @@ already set COVERAGE_FILE to a tmp dir by the time conftest is loaded.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sysconfig
 from pathlib import Path
@@ -30,10 +31,12 @@ def _ensure_subprocess_coverage_shim() -> None:
     """
     purelib = Path(sysconfig.get_paths()["purelib"])
     pth = purelib / "_scitex_cv_subprocess_coverage.pth"
+    if importlib.util.find_spec("coverage") is None:
+        return  # nothing to start, and the file would make every interpreter here complain
+    # One line on purpose: of a `.pth` file only lines that begin with "import" are run.
     shim = (
-        "import os, coverage\n"
-        "if os.environ.get('COVERAGE_PROCESS_START'):\n"
-        "    coverage.process_startup()\n"
+        "import os; os.environ.get('COVERAGE_PROCESS_START') "
+        "and __import__('coverage').process_startup()\n"
     )
     try:
         if not pth.exists() or pth.read_text() != shim:
