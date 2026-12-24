@@ -7,12 +7,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-24
+
 ### Added
 
 - **`locate_text`: where the lines of text are on a picture, asked of a vision-language model.** The caller passes the model as a callable, as for `read_tables`; `VLM_TEXT_PROMPT` and `VLM_TEXT_SCHEMA` are what it should send. Rectangles come back in pixels. An answer of another form raises `UnreadableAnswer` with the reason and is never repaired. The words beside the rectangles are a by-product: asked for both at once, a model reads worse than asked for the text alone. An empty list means that the model reported no text, not that there is none.
 
 ### Fixed
 
+- The package ships its list of command words (`_cli_audit_dict.yaml`). Without it the audit of a package that mounts these commands, such as `scitex`, fails on the word `cv`.
 - Running the tests no longer writes a `.pth` file into the site-packages of the
   environment. That file stayed there afterwards, and every start of Python printed
   an error where `coverage` was not installed. Child processes are now measured by
