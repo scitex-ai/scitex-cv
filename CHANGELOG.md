@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-24
+
 ### Added
 
 - **`locate_text`: where the lines of text are on a picture, asked of a vision-language model.** The caller passes the model as a callable, as for `read_tables`; `VLM_TEXT_PROMPT` and `VLM_TEXT_SCHEMA` are what it should send. Rectangles come back in pixels. An answer of another form raises `UnreadableAnswer` with the reason and is never repaired. The words beside the rectangles are a by-product: asked for both at once, a model reads worse than asked for the text alone. An empty list means that the model reported no text, not that there is none.
