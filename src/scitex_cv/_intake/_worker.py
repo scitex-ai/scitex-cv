@@ -79,6 +79,8 @@ class QueueReport:
     server_fails: bool = False
     #: Documents the server refused, or answered while it reads nothing at all.
     refused: List[str] = field(default_factory=list)
+    #: Documents that failed because they are no document at all.
+    unopened: List[str] = field(default_factory=list)
     #: Pages and bands that gave text by OCR in this run.
     read: int = 0
     install_fault: Optional[str] = None
@@ -210,6 +212,16 @@ def _is_install_fault(exc: Exception) -> bool:
     return isinstance(exc, ImportError) or bool(getattr(exc, "errno", None))
 
 
+def _is_unopened(exc: Exception) -> bool:
+    """``read_document`` could not open the file: an ``OSError`` of its own,
+    without the number one of the system has."""
+    return (
+        isinstance(exc, OSError)
+        and not isinstance(exc, ConnectionError)
+        and exc.errno is None
+    )
+
+
 @contextmanager
 def _slice(seconds: float):
     """Raise :class:`SliceSpent` in the block after ``seconds``."""
@@ -322,6 +334,8 @@ def work_queue(
                 break
             if isinstance(exc, ConnectionError):
                 report.refused.append(path.name)
+            if _is_unopened(exc):
+                report.unopened.append(path.name)
             if _is_install_fault(exc):
                 reason = getattr(exc, "strerror", None) or str(exc)
                 report.install_fault = f"{type(exc).__name__}: {reason}"[:200]

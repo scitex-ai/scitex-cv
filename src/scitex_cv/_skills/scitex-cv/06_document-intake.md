@@ -88,8 +88,9 @@ unless lingering is on: `loginctl enable-linger`, once per machine.
 - no run succeeded within `max_age_hours`
 - files could not be staged, or the run stopped
 - the OCR server answers and reads nothing, or no document could be worked on
-- the OCR server refused two or more documents in six runs in a row and read
-  none, whatever the test page says
+- six runs in a row tried two or more documents and read no page of any:
+  refused, slower than `slice_seconds`, or failed on their pages. A file that
+  cannot be opened does not count
 - publishing failed in three runs in a row, or its host is away for more than
   `publish.max_off_hours`
 - a source is away for more than `max_off_hours`

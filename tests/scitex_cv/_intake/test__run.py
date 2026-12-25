@@ -3,6 +3,8 @@
 import fcntl
 import os
 import re
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -165,6 +167,56 @@ def test_papers_refused_in_six_runs_in_a_row_are_a_problem(six_runs):
     config, codes = six_runs(papers)
     # Assert
     assert (codes, status(config)["healthy"]) == ([0] * 5 + [2], False)
+
+
+def test_pages_slower_than_the_slice_in_six_runs_are_a_problem(
+    tmp_path, configure, make_pdf, ocr, said
+):
+    # Arrange -- the server lost its graphics card, a short test page passes.
+    config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 1.0})
+    ocr.square_delay = 4.0
+    for mark in (1, 2):
+        make_pdf(tmp_path / f"inbox/{mark}.pdf", mark=mark, square=[0])
+    # Act
+    codes = [run(config, said.append) for _ in range(6)]
+    # Assert
+    assert (codes, status(config)["healthy"]) == ([0] * 5 + [2], False)
+
+
+def test_a_missing_image_library_is_a_problem_after_six_runs(
+    tmp_path, configure, make_pdf
+):
+    # Arrange -- in a process of its own, in which OpenCV cannot be loaded.
+    config = configure()
+    for mark in (1, 2):
+        make_pdf(tmp_path / f"inbox/{mark}.pdf", mark=mark)
+    (tmp_path / "broken").mkdir()
+    (tmp_path / "broken/cv2.py").write_text("raise ImportError('libGL.so.1')\n")
+    paths = [str(tmp_path / "broken"), os.environ.get("PYTHONPATH", "")]
+    environment = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, paths))}
+    words = ["-m", "scitex_cv", "intake", "run", "--config", str(config.path)]
+    # Act
+    codes = [
+        subprocess.run(
+            [sys.executable, *words], env=environment, capture_output=True
+        ).returncode
+        for _ in range(6)
+    ]
+    # Assert
+    assert (codes, status(config)["healthy"]) == ([0] * 5 + [2], False)
+
+
+def test_files_that_cannot_be_opened_say_nothing_about_the_reading(
+    tmp_path, configure, make_pdf, said
+):
+    # Arrange
+    config = configure()
+    for mark in (1, 2):
+        make_pdf(tmp_path / f"inbox/{mark}.pdf").write_bytes(b"no PDF %d" % mark)
+    # Act
+    codes = [run(config, said.append) for _ in range(6)]
+    # Assert
+    assert (codes, status(config)["healthy"]) == ([0] * 6, True)
 
 
 def test_one_paper_refused_in_every_run_is_no_fault_of_the_server(six_runs):

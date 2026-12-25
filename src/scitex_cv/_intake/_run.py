@@ -41,10 +41,10 @@ EXIT_OK, EXIT_ENDPOINT, EXIT_SETUP = 0, 2, 3
 #: publish host being restarted, a file that vanished before it was copied.
 SEVERAL = 3
 
-#: Runs in a row in which the OCR server refused documents and read none before
-#: that is a problem of its own, whatever the test page says. Half an hour with
-#: the timer as shipped.
-REFUSED_RUNS = 6
+#: Runs in a row that tried documents and read no page of any before that is a
+#: problem of its own, whatever the reason and whatever the test page says. Half
+#: an hour with the timer as shipped.
+UNREAD_RUNS = 6
 
 #: Hours a file may keep changing before somebody should look at it.
 CHANGING_HOURS = 6
@@ -147,15 +147,18 @@ def publish_problems(config: IntakeConfig, now: Optional[float] = None) -> List[
     return []
 
 
-def _refusals(config: IntakeConfig, report: QueueReport) -> Dict[str, Any]:
-    """Runs in a row in which the server refused documents and read none, and
-    which documents. A run that could not ask changes nothing."""
-    before = read_state(config).get("refused") or {}
+def _nothing_read(config: IntakeConfig, report: QueueReport) -> Dict[str, Any]:
+    """Runs in a row that tried documents and read nothing, and which documents:
+    refused, not done within their time, or failed on their pages. Only a file
+    that cannot be opened says nothing about the reading. A run that tried none
+    changes nothing."""
+    before = read_state(config).get("nothing_read") or {}
     if report.read or not report.pending:
         return {}
-    if not report.refused:
+    tried = {*report.failed, *report.stuck} - {*report.unopened}
+    if not tried:
         return before
-    names = {*(before.get("documents") or []), *report.refused}
+    names = {*(before.get("documents") or []), *tried}
     return {"runs": before.get("runs", 0) + 1, "documents": sorted(names)}
 
 
@@ -256,8 +259,8 @@ def _run(config, say, budget, limit, fetch, publish):
         hand = list(last.get("hand") or [])
     code = EXIT_SETUP if problems else EXIT_OK
     report = work_queue(config, say, budget=budget, limit=limit)
-    refused = _refusals(config, report)
-    _record(config, failed=report.failed, stuck=report.stuck, refused=refused)
+    unread = _nothing_read(config, report)
+    _record(config, failed=report.failed, stuck=report.stuck, nothing_read=unread)
     if report.install_fault:
         hand.append(f"no document could be worked on: {report.install_fault}")
         problems.append(hand[-1])
@@ -266,11 +269,12 @@ def _run(config, say, budget, limit, fetch, publish):
         hand.append("the OCR endpoint answers and reads nothing, not even a test page")
         problems.append(hand[-1])
         code = EXIT_ENDPOINT
-    elif refused.get("runs", 0) >= REFUSED_RUNS and len(refused["documents"]) > 1:
+    elif unread.get("runs", 0) >= UNREAD_RUNS and len(unread["documents"]) > 1:
         # One document alone may be at fault. Several are not, all in a row.
         hand.append(
-            f"the OCR endpoint refused {len(refused['documents'])} documents in "
-            f"{refused['runs']} runs in a row and read none, only a test page"
+            f"no page was read in {unread['runs']} runs in a row, "
+            f"{len(unread['documents'])} documents were tried: too slow, refused, "
+            "or something is missing on this machine"
         )
         problems.append(hand[-1])
         code = EXIT_ENDPOINT
