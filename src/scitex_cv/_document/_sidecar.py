@@ -68,7 +68,9 @@ def read_sidecar(path: Path) -> Optional[Dict[str, Any]]:
     try:
         with open(path, "r", encoding="utf-8") as handle:
             payload = json.load(handle)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
+        # ValueError, not JSONDecodeError: a file cut off inside a multi-byte
+        # character fails with UnicodeDecodeError, before any JSON is parsed.
         return None
     if not isinstance(payload, dict):
         return None

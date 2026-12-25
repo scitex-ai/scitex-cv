@@ -180,4 +180,14 @@ class TestResumePolicy:
 if __name__ == "__main__":
     pytest.main([os.path.abspath(__file__), "-v"])
 
+
+def test_a_sidecar_cut_off_inside_a_character_reads_as_none(tmp_path):
+    # Arrange
+    path = tmp_path / ("doc.pdf" + SIDECAR_SUFFIX)
+    path.write_bytes('{"pages": [{"text": "書'.encode()[:-1])
+    # Act
+    found = read_sidecar(path)
+    # Assert
+    assert found is None
+
 # EOF
