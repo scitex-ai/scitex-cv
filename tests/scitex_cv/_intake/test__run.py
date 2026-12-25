@@ -181,14 +181,16 @@ def test_publishing_that_works_again_is_healthy_again(refusing, tmp_path, said):
 def test_a_file_that_never_arrives_is_an_error_after_some_runs(
     tmp_path, configure, make_pdf, said
 ):
-    # Arrange -- one of two is refused by the source each time.
+    # Arrange -- each time another file arrives and this one is refused.
     config = configure()
     make_pdf(tmp_path / "inbox/a.pdf").chmod(0)
-    make_pdf(tmp_path / "inbox/b.pdf", mark=2)
+    codes = []
     # Act
-    codes = [run(config, said.append) for _ in range(3)]
+    for mark in (2, 3, 4):
+        make_pdf(tmp_path / f"inbox/{mark}.pdf", mark=mark)
+        codes.append(run(config, said.append))
     # Assert
-    assert codes[-1] == 3
+    assert codes == [0, 0, 3]
 
 
 @pytest.fixture
