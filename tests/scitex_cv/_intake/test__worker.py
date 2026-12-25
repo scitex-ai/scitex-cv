@@ -137,9 +137,9 @@ def test_an_endpoint_that_is_down_is_said(configure, make_pdf, said):
 def test_a_slice_ends_inside_a_document_and_the_next_one_is_read(
     configure, make_pdf, ocr, said
 ):
-    # Arrange -- the thick one is taken first and needs three slow requests.
-    config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 1.0})
-    ocr.delay = 0.45
+    # Arrange -- the thick one is taken first and needs four slow requests.
+    config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 3.0})
+    ocr.delay = 1.0
     make_pdf(config.staging / "a_00000000.pdf", pages=4)
     make_pdf(config.staging / "b_00000001.pdf")
     # Act
@@ -150,8 +150,8 @@ def test_a_slice_ends_inside_a_document_and_the_next_one_is_read(
 
 def test_the_pages_read_before_the_slice_ended_are_kept(configure, make_pdf, ocr, said):
     # Arrange
-    config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 1.0})
-    ocr.delay = 0.45
+    config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 3.0})
+    ocr.delay = 1.0
     path = make_pdf(config.staging / "a_00000000.pdf", pages=4)
     # Act
     work_queue(config, said.append)
