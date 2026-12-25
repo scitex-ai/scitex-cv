@@ -13,16 +13,19 @@ look like a document that was never scanned. Two kinds of documents have no
 folder, and every run and ``intake status`` say how many: images, which have no
 pages to split, and PDFs whose pages cannot be counted, damaged or encrypted.
 
-Text that was published is never replaced by nothing. Originals are never
+Text that was published is never replaced by nothing. To get rid of wrong text,
+delete the sidecars AND the folder in ``published/``. Originals are never
 touched.
 """
 
 from __future__ import annotations
 
+import hashlib
 import html
 import os
 import re
 import shlex
+import socket
 import subprocess
 import tarfile
 import tempfile
@@ -130,7 +133,18 @@ def _keep_old_text(folder: Path, before, pages, plain) -> None:
                 "text": "",  # its markup is on disk already
                 "status": old.get("status") or "text",
                 "source": old.get("text_source") or "none",
+                "kept": "yes",
             }
+
+
+def _outdated_markup(folder: Path, pages, plain) -> List[Path]:
+    """``page-NNN.html`` of pages whose reading has no markup any more."""
+    names = [
+        folder / f"page-{i + 1:03d}.html"
+        for i, page in enumerate(pages)
+        if not page.get("kept") and page["text"] in ("", plain[i])
+    ]
+    return [name for name in names if name.exists()]
 
 
 def build(
@@ -177,9 +191,12 @@ def build(
     # The words themselves are compared, not only how many there are.
     body = "\n\n".join(text for i, text in enumerate(plain) if i + 1 not in blanks)
     same = {**before, "page_pdfs_written": count} == meta
-    if same and _read_text(folder / "text.txt") == body:
+    outdated = _outdated_markup(folder, pages, plain)
+    if same and not outdated and _read_text(folder / "text.txt") == body:
         return ""
     folder.mkdir(parents=True, exist_ok=True)
+    for name in outdated:
+        name.unlink()
     for i, page in enumerate(pages):
         name = folder / f"page-{i + 1:03d}.txt"
         write_atomic(name, plain[i])
@@ -191,15 +208,16 @@ def build(
     return folder.name
 
 
-def _pack(folder: Path, spool: Path) -> None:
-    """One folder as a tar file, readable by its owner only, ``meta.json`` last.
+def _pack(folder: Path, spool: Path, mode: int = 0o700) -> None:
+    """One folder as a tar file, ``meta.json`` last. Whoever may enter a folder
+    of ``mode`` may read the files, nobody else.
 
     Packed before anything is sent, so a file that cannot be read here never
     leaves half a folder there.
     """
 
     def private(member: tarfile.TarInfo) -> tarfile.TarInfo:
-        member.mode = 0o700 if member.isdir() else 0o600
+        member.mode = mode if member.isdir() else mode & 0o666
         return member
 
     files = sorted(
@@ -213,32 +231,46 @@ def _pack(folder: Path, spool: Path) -> None:
             archive.add(path, arcname=f"{folder.name}/{path.name}", filter=private)
 
 
-def _receive(where: str, name: str) -> str:
+def _incoming(config: IntakeConfig) -> str:
+    """The folder a transfer is unpacked in. Its name differs per machine and
+    root, or two that publish to one place delete each other's transfer."""
+    who = f"{socket.gethostname()}:{config.root}".encode()
+    return f"./.scitex-cv-incoming-{hashlib.sha256(who).hexdigest()[:8]}"
+
+
+def _receive(where: str, name: str, mode: int, new: str) -> str:
     """The far command: unpack beside the old folder, then move file by file.
 
     A full disk or a line that drops costs the new copy and not the old one.
     ``meta.json`` goes last here as well, so it marks a whole folder. A file
-    somebody else put into the folder stays.
+    somebody else put into the folder stays, markup of ours that is outdated
+    goes. Only a new folder gets ``mode``: an existing one may belong to another
+    account, or was opened to others on purpose.
     """
     where, name = quote_remote(where), shlex.quote(name)
-    new = "./.scitex-cv-incoming"
+    digit = "[0-9]"
+    ours = " ".join(f"./{name}/page-{digit * n}.html" for n in (3, 4))
     return (
-        f"umask 077 && mkdir -p {where} && cd {where} && {{ "
-        f"rm -rf {new}; mkdir {new} && tar xf - -C {new} && test -f {new}/{name}/{META} "
-        f"&& mkdir -p ./{name} && chmod 700 ./{name} && "
+        f"umask {0o777 & ~mode:03o} && mkdir -p {where} && cd {where} && "
+        f"trap 'rm -rf {new}' EXIT && rm -rf {new} && mkdir -m 700 {new} && "
+        f"tar xf - -C {new} && test -f {new}/{name}/{META} && "
+        f"{{ test -d ./{name} || mkdir -m {mode:o} ./{name}; }} && "
+        f'for f in {ours}; do test ! -f "$f" || test -f {new}/{name}/"${{f##*/}}" '
+        f'|| rm -f "$f" || exit 1; done && '
         f"for f in {new}/{name}/*; do "
         f'case "$f" in */{META}) ;; *) mv -f "$f" ./{name}/ || exit 1;; esac; done '
-        f"&& mv -f {new}/{name}/{META} ./{name}/; "
-        f"code=$?; rm -rf {new}; exit $code; }}"
+        f"&& mv -f {new}/{name}/{META} ./{name}/"
     )
 
 
 def _send(config: IntakeConfig, name: str, seconds: float) -> None:
     """Copy one folder to the publish host with tar over ssh."""
     spool = config.state / "outgoing.tar"
-    command = _receive(config.publish_path or "", name)
+    command = _receive(
+        config.publish_path or "", name, config.publish_mode, _incoming(config)
+    )
     try:
-        _pack(config.published / name, spool)
+        _pack(config.published / name, spool, config.publish_mode)
         with open(spool, "rb") as packed, tempfile.TemporaryFile() as errors:
             code = subprocess.run(
                 [*config.ssh, config.publish_host, command],
@@ -254,8 +286,11 @@ def _send(config: IntakeConfig, name: str, seconds: float) -> None:
         spool.unlink(missing_ok=True)
 
 
-def _push(config: IntakeConfig, pending: List[str]) -> Tuple[List[str], Optional[str]]:
-    """Send folder by folder. Returns the rest and what went wrong.
+def _push(
+    config: IntakeConfig, pending: List[str]
+) -> Tuple[List[str], Optional[str], bool]:
+    """Send folder by folder. Returns the rest, what went wrong, and whether that
+    is only a host that is off.
 
     Each one is ticked off when it is there. One that fails goes to the back,
     so it cannot keep the others waiting.
@@ -279,13 +314,13 @@ def _push(config: IntakeConfig, pending: List[str]) -> Tuple[List[str], Optional
             # Without the path before the last colon, it names the paper.
             problem = getattr(exc, "strerror", None) or str(exc).rsplit(": ", 1)[-1]
             if getattr(exc, "state", "") == "off":
-                break
+                return pending, problem, True
             failures += 1
             pending = pending[1:] + pending[:1]
         else:
             pending = pending[1:]
         write_json(config.state / PENDING, {"folders": pending})
-    return pending, problem
+    return pending, problem, False
 
 
 def _why_never(path: Path, record: Dict[str, Any]) -> Optional[str]:
@@ -306,8 +341,9 @@ def publish_all(
     config.state.mkdir(parents=True, exist_ok=True)
     proposals = last_by_staged(config.proposals)
     pending = (load_object(config.state / PENDING) or {}).get("folders") or []
-    report = {"built": 0, "failed": 0, "unsent": 0, "problem": None}
+    report = {"built": 0, "failed": 0, "unsent": 0, "problem": None, "off": False}
     never: Dict[str, str] = {}
+    not_built: Dict[str, str] = {}
     for staged, record in last_by_staged(config.manifest).items():
         path = config.staging / staged
         if not path.exists():
@@ -320,6 +356,7 @@ def publish_all(
             name = build(path, record, proposals.get(staged, {}), config.published)
         except Exception as exc:  # one damaged PDF does not stop the others
             report["failed"] += 1
+            not_built[staged] = type(exc).__name__
             say(f"  {staged}: not published, {type(exc).__name__}")
             if getattr(exc, "errno", None):  # the disk or a permission, not the paper
                 report["problem"] = f"folders not written: {exc.strerror}"
@@ -337,8 +374,9 @@ def publish_all(
     ]
     if config.publish_host:
         write_json(config.state / PENDING, {"folders": pending})
-        pending, problem = _push(config, pending)
-        report["problem"] = problem or report["problem"]
+        pending, problem, off = _push(config, pending)
+        report["off"] = off and not report["problem"]
+        report["problem"] = report["problem"] or problem
         report["unsent"] = len(pending)
     text = "publish: " + " ".join(f"{k}={report[k]}" for k in ("built", "failed"))
     if config.publish_host:
@@ -346,7 +384,7 @@ def publish_all(
     say(text + (f" -- {report['problem']}" if report["problem"] else ""))
     for why in sorted(set(never.values())):
         say(f"  {list(never.values()).count(why)} never published: {why}")
-    return {**report, "never_published": never}
+    return {**report, "never_published": never, "not_built": not_built}
 
 
 # EOF

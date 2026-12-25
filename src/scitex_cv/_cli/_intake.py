@@ -66,9 +66,12 @@ def _echo_json(payload):
 def intake_show_example(as_json):
     """Print settings to start from.
 
+    For a config.yaml without an `intake:` section. A section that is there
+    twice is refused by every other command.
+
     \b
     Example:
-      $ scitex-cv intake show-example >> ~/.scitex/cv/config.yaml
+      $ scitex-cv intake show-example
     """
     from .._intake._config import EXAMPLE
 
@@ -91,7 +94,8 @@ def intake_run(config_file, budget, limit, no_sync, no_publish, dry_run, as_json
 
     Exits 2 when the OCR endpoint does not answer or reads nothing, and 3 when
     a source, the filing rules, the disk or the publish host need attention. A
-    source that is off for some hours is said, and is no error.
+    source or a publish host that is off for some hours is said, and no error.
+    With --no-sync, what the last fetch found wrong still counts.
 
     \b
     Example:

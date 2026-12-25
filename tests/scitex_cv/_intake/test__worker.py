@@ -269,6 +269,56 @@ def test_a_page_that_hangs_does_not_keep_the_next_ones_unread(hanging, said):
     assert [p["status"] for p in document_pages(path)] == ["error", "text", "text"]
 
 
+def _set_page(path, index, **entry):
+    payload = json.loads(sidecar_path_for(path).read_text())
+    payload["pages"][index] = {"index": index, **entry}
+    payload["ladder_fingerprint"] = ladder_fingerprint(SURYA_RENDER_LADDER)
+    sidecar_path_for(path).write_text(json.dumps(payload))
+
+
+@pytest.fixture
+def two_bad(configure, make_pdf, ocr):
+    """A document of which page 0 hangs every time, and all the rest is read."""
+    config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 3.0})
+    ocr.square_delay = 8.0
+    path = make_pdf(config.staging / "a_00000000.pdf", pages=3, square=0)
+    _read_before(path, 3, failed=2)
+    return config, path
+
+
+def test_two_bad_pages_of_one_document_do_not_block_each_other(two_bad, said):
+    # Arrange -- page 2 got one HTTP 500, and both were tried before.
+    config, path = two_bad
+    _set_page(path, 0, status="error", detail="interrupted while being read")
+    # Act
+    for _ in range(2):
+        work_queue(config, said.append)
+    # Assert
+    assert [p["status"] for p in document_pages(path)] == ["error", "text", "text"]
+
+
+HANGS = {"status": "partial", "partial": True, "band_count": 3, "bands": []}
+OTHER = {
+    "failed once": {"status": "error", "band_count": 3, "error_attempts": 1},
+    "waits for six bands": {"status": "unreadable", "band_count": 3, "bands": []},
+}
+
+
+@pytest.mark.parametrize("other", OTHER)
+def test_two_bad_pages_do_not_block_each_other_in_the_second_look(two_bad, said, other):
+    # Arrange -- the bands of page 0 hang, those of page 2 would read.
+    config, path = two_bad
+    for index in (0, 2):
+        _set_page(path, index, status="unreadable")
+    pages = {"0": HANGS, "2": OTHER[other]}
+    band_sidecar_for(path).write_text(json.dumps({"pages": pages}))
+    # Act
+    for _ in range(2):
+        work_queue(config, said.append)
+    # Assert
+    assert band_pages(path)["2"]["status"] == "text"
+
+
 def test_a_turn_that_brought_nothing_is_not_called_progress(hanging):
     # Arrange
     _, path, report = hanging

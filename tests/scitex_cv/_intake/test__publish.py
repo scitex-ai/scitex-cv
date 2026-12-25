@@ -175,11 +175,16 @@ def _arrived(far):
 
 
 def test_a_folder_that_takes_too_long_does_not_hold_up_the_others(
-    several, far_shell, said
+    several, far_shell, tmp_path, said
 ):
-    # Arrange
+    # Arrange -- slow is whatever brings the first folder, by what is sent and
+    # not by the command, so sending all in one stream would be slow as well.
     config, far = several
-    _far_does(far_shell, 'case "$2" in *first*) sleep 15;; esac')
+    with open(far_shell, "w") as handle:
+        handle.write(
+            f'#!/bin/sh\nt="{tmp_path}/received.$$"\ncat > "$t"\n'
+            'if grep -aq _first/ "$t"; then sleep 15; fi\nexec sh -c "$2" < "$t"\n'
+        )
     publish_all(config, said.append)
     # Act
     publish_all(config, said.append)
@@ -313,3 +318,111 @@ def test_a_name_that_fitted_before_keeps_its_folder(tmp_path):
     folder = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", record)
     # Assert
     assert folder.name == "20260105-120000_" + "書" * 78
+
+
+def _mode(path):
+    return oct(path.stat().st_mode & 0o777)
+
+
+@pytest.mark.parametrize(
+    "setting, folder, file",
+    [
+        ({}, "0o700", "0o600"),
+        ({"folder_mode": "0750"}, "0o750", "0o640"),
+        ({"folder_mode": "755"}, "0o755", "0o644"),
+    ],
+    ids=["nothing set", "0750", "755"],
+)
+def test_who_may_read_a_new_folder_on_the_host_is_a_setting(
+    published, configure, said, setting, folder, file
+):
+    # Arrange
+    config, _, far = published
+    where = {"host": config.publish_host, "path": config.publish_path, **setting}
+    config = configure(ssh=config.ssh[0], publish=where)
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    made = next(far.iterdir())
+    assert (_mode(made), {_mode(p) for p in made.iterdir()}) == (folder, {file})
+
+
+def test_a_folder_that_is_there_keeps_its_mode(published, said):
+    # Arrange -- somebody opened it to others.
+    config, document, far = published
+    publish_all(config, said.append)
+    next(far.iterdir()).chmod(0o755)
+    _read_as(document, "something new")
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert _mode(next(far.iterdir())) == "0o755"
+
+
+def test_a_folder_of_another_owner_is_still_sent(published, tmp_path, far_shell, said):
+    # Arrange -- another owner shows as a chmod that is refused. Only root could
+    # give the folder away here, so the far host has such a chmod.
+    config, document, far = published
+    publish_all(config, said.append)
+    (tmp_path / "bin").mkdir()
+    refusing = tmp_path / "bin/chmod"
+    refusing.write_text("#!/bin/sh\necho 'chmod: not permitted' >&2\nexit 1\n")
+    refusing.chmod(0o755)
+    _far_does(far_shell, f'PATH="{tmp_path}/bin:$PATH"; export PATH')
+    _read_as(document, "something new")
+    # Act
+    report = publish_all(config, said.append)
+    # Assert
+    assert (report["unsent"], next(far.glob("*/text.txt")).read_text()) == (
+        0,
+        "something new",
+    )
+
+
+@pytest.mark.parametrize("there", [False, True], ids=["here", "on the host"])
+def test_markup_of_an_earlier_reading_goes(published, said, there):
+    # Arrange -- markup first, then a reading with the bare words.
+    config, document, far = published
+    publish_all(config, said.append)
+    _read_as(document, "one\ntwo")
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert list((far if there else config.published).glob("*/*.html")) == []
+
+
+def test_markup_stays_with_text_that_was_kept(published, said):
+    # Arrange -- the sidecar is gone, text and markup are only published.
+    config, document, far = published
+    publish_all(config, said.append)
+    sidecar_path_for(document).unlink()
+    # Act
+    publish_all(config, said.append, everything=True)
+    # Assert
+    assert [p.name for p in far.glob("*/*.html")] == ["page-001.html"]
+
+
+@pytest.mark.parametrize("name", [".scitex-cv-incoming", ".scitex-cv-incoming-0000"])
+def test_the_transfer_of_another_machine_is_left_alone(published, said, name):
+    # Arrange
+    config, _, far = published
+    (far / name).mkdir(parents=True)
+    (far / name / "half").write_text("on its way")
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert (far / name / "half").exists()
+
+
+def test_wrong_text_goes_with_the_sidecar_and_the_folder(published, said):
+    # Arrange -- the way the documentation gives.
+    config, document, far = published
+    publish_all(config, said.append)
+    sidecar_path_for(document).unlink()
+    next(config.published.iterdir()).rename(config.root / "thrown away")
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert [
+        next(root.glob("*/text.txt")).read_text() for root in (config.published, far)
+    ] == ["", ""]

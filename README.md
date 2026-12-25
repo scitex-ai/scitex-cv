@@ -113,7 +113,7 @@ scitex-cv tables read report.pdf --page 1 --json
 
 ```bash
 # Unattended reading of scans from several folders (extra `intake`)
-scitex-cv intake show-example >> ~/.scitex/cv/config.yaml  # added at the end, then edit it
+scitex-cv intake show-example            # settings: put them in ~/.scitex/cv/config.yaml, once
 scitex-cv intake sync --dry-run          # what would be fetched
 scitex-cv intake run                     # fetch, read, propose, publish
 scitex-cv intake status --json           # exit 1 when it stands still or needs a hand

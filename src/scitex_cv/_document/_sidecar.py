@@ -26,7 +26,7 @@ import json
 import os
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
 from ._types import STATUS_ERROR, STATUS_UNREADABLE, DocumentReading, PageReading
 
@@ -117,12 +117,17 @@ def reusable(
     return True
 
 
-def write_sidecar(path: Path, reading: DocumentReading) -> None:
+def write_sidecar(
+    path: Path, reading: DocumentReading, tried: Sequence[int] = ()
+) -> None:
     """Write the sidecar ATOMICALLY, so a crash cannot leave a truncated one.
 
     Written to a ``.partial`` sibling, fsynced, then renamed — os.replace is
     atomic within a filesystem. A sidecar that exists is therefore always
     complete and parseable, which is what lets a resume trust it.
+
+    ``tried`` lists the pages that failed so far, the one tried longest ago
+    first. A reader that does not know the key loses only that order.
     """
     payload = {
         "sidecar_version": SIDECAR_VERSION,
@@ -137,6 +142,7 @@ def write_sidecar(path: Path, reading: DocumentReading) -> None:
             }
             for page in reading.pages
         ],
+        "tried": list(tried),
     }
     temporary = path.with_name(path.name + ".partial")
     with open(temporary, "w", encoding="utf-8") as handle:

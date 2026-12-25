@@ -44,6 +44,10 @@ LIST_SECONDS = 60
 #: Under ``.intake/``: files that were seen and are not taken yet.
 WAITING = "waiting.json"
 
+#: A file that changed this often while it waited is one that may never be taken.
+#: Fewer changes are a scan that was still being written.
+CHANGES = 3
+
 #: Between the name of a kept scan and the beginning of its hash.
 KEPT = ".kept-"
 
@@ -66,6 +70,8 @@ class SourceReport:
     ignored: int = 0
     too_new: int = 0
     failed: int = 0
+    #: Since when the longest waiting file has kept changing.
+    changing_since: Optional[float] = None
 
     def line(self) -> str:
         text = f"source {self.name}: "
@@ -299,22 +305,30 @@ def _is_steady(seen: Dict[str, Any], item: Listed, wait: float) -> bool:
         return True
     key, now = printable_name(item.name), time.time()
     before = seen.get(key)
-    if isinstance(before, list) and before[:2] == [item.size, item.mtime]:
+    if not isinstance(before, list) or len(before) < 3:
+        seen[key] = [item.size, item.mtime, now, now, 0]
+        return False
+    # Size, time, since when so, since when it waits, how often it changed. The
+    # last two are absent in a note of an earlier version.
+    first, changes = before[3:5] if len(before) >= 5 else (before[2], 0)
+    if before[:2] == [item.size, item.mtime]:
         since = min(before[2], now)
-        seen[key] = [item.size, item.mtime, since]
+        seen[key] = [item.size, item.mtime, since, first, changes]
         return now - since >= wait
-    seen[key] = [item.size, item.mtime, now]
+    seen[key] = [item.size, item.mtime, now, first, changes + 1]
     return False
 
 
 def _choose(
     config: IntakeConfig, source: Source, files: List[Listed], far_now: float, dry: bool
-) -> Tuple[List[Listed], int, int]:
-    """The files to take, how many are no documents, and how many must wait."""
+) -> Tuple[List[Listed], int, List[List[Any]]]:
+    """The files to take, how many are no documents, and the notes of those that
+    must wait."""
     everything = load_object(config.state / WAITING) or {}
     seen = everything.get(source.name)
     seen = dict(seen) if isinstance(seen, dict) else {}
-    ignored = waiting = 0
+    ignored = 0
+    waiting: List[List[Any]] = []
     wanted: List[Listed] = []
     missing = set()
     for item in files:
@@ -328,7 +342,7 @@ def _choose(
         young = 0 <= far_now - item.mtime < source.min_age_seconds
         # A dry run keeps no notes, so it answers for the runs that follow.
         if young or not (steady or dry):
-            waiting += 1
+            waiting.append(seen.get(printable_name(item.name)) or [])
         else:
             wanted.append(item)
     rest = {name: note for name, note in seen.items() if name in missing}
@@ -353,9 +367,10 @@ def fetch_source(
         return report
 
     report.listed = len(files)
-    wanted, report.ignored, report.too_new = _choose(
-        config, source, files, now, dry_run
-    )
+    wanted, report.ignored, waiting = _choose(config, source, files, now, dry_run)
+    report.too_new = len(waiting)
+    changing = [note[3] for note in waiting if len(note) >= 5 and note[4] >= CHANGES]
+    report.changing_since = min(changing, default=None)
     if dry_run:
         report.fetched = len(wanted)
     elif wanted:

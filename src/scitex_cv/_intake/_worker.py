@@ -8,6 +8,7 @@ band, is on disk before the next one begins, and the next run continues there.
 
 from __future__ import annotations
 
+import re
 import signal
 import socket
 import time
@@ -17,12 +18,17 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
+from .._document._read import _import_pymupdf, render_page_at_height
 from .._document._sidecar import sidecar_path_for
+from .._document._types import SOURCE_TEXT_LAYER
+from .._ocr_surya import SURYA_PAGE_HEIGHT
 from ._bands import (
     BAND_LADDER,
+    CONTROL_FAILED,
     band_pages,
     band_sidecar_for,
     is_settled,
+    longest_ago,
     read_document_bands,
 )
 from ._config import IntakeConfig
@@ -32,6 +38,16 @@ OCR, BANDS = "ocr", "bands"
 
 #: Under ``.intake/``: documents whose last turn brought nothing, and when.
 STALLED = "stalled.json"
+
+CONTROL_TEXT = """\
+Test page of the document intake.
+The quick brown fox jumps over the lazy dog.
+Seven wizards mix five quarts of green liquor.
+When these words come back, the server reads."""
+
+#: The part of its words that must come back. Not all of them: one misread word
+#: is no broken server.
+CONTROL_SHARE = 0.5
 
 #: How long the plain test page may take before the OCR server counts as stuck.
 CONTROL_SECONDS = 60
@@ -61,6 +77,10 @@ class QueueReport:
     endpoint_down: bool = False
     stuck: List[str] = field(default_factory=list)
     server_fails: bool = False
+    #: Documents the server refused, or answered while it reads nothing at all.
+    refused: List[str] = field(default_factory=list)
+    #: Pages and bands that gave text by OCR in this run.
+    read: int = 0
     install_fault: Optional[str] = None
 
 
@@ -107,6 +127,18 @@ def _progress(path: Path) -> Tuple[Any, ...]:
     return settled, sorted(bands, key=str)
 
 
+def _ocr_texts(path: Path) -> int:
+    """How many pages and bands gave text by OCR, not by a text layer."""
+    readings = [
+        page
+        for page in document_pages(path) or []
+        if page.get("status") == "text" and page.get("source") != SOURCE_TEXT_LAYER
+    ]
+    for page in band_pages(path).values():
+        readings += [band for band in page.get("bands") or [] if band.get("text")]
+    return len(readings)
+
+
 def queue(config: IntakeConfig) -> List[Tuple[Path, str]]:
     """Pending documents: unread ones before band retries, longest wait first.
     One whose last turn brought nothing waits behind all others.
@@ -139,24 +171,35 @@ def endpoint_answers(endpoint: str, timeout: float = 5.0) -> bool:
     return True
 
 
-def endpoint_reads(endpoint: str) -> bool:
-    """Whether the server answers a plain page of ours.
+def control_page():
+    """An A4 page with :data:`CONTROL_TEXT`, rendered the way a scan is.
 
-    The control for a run in which nothing worked: it tells a server that
-    fails everything from the one paper it cannot digest.
+    The size matters: a server short of memory refuses every real page and
+    still answers a small picture.
     """
-    import cv2
-    import numpy as np
+    pymupdf = _import_pymupdf()
+    with pymupdf.open() as document:
+        page = document.new_page(width=595, height=842)
+        page.insert_text((60, 120), CONTROL_TEXT.splitlines(), fontsize=18)
+        return render_page_at_height(page, SURYA_PAGE_HEIGHT)
 
+
+def endpoint_reads(endpoint: str) -> bool:
+    """Whether the server reads a plain page of ours, by the words it returns.
+
+    It tells a server that fails everything from the one paper it cannot
+    digest. The page goes through the same renderings as any other, because one
+    answer without words is no broken server.
+    """
     from .._ocr_surya import ocr_surya
 
-    page = np.full((400, 300, 3), 255, dtype=np.uint8)
-    cv2.putText(page, "Test page", (40, 200), cv2.FONT_HERSHEY_SIMPLEX, 1, 0, 2)
     try:
-        ocr_surya(page, endpoint=endpoint, ladder=(), timeout=CONTROL_SECONDS)
+        reading = ocr_surya(control_page(), endpoint=endpoint, timeout=CONTROL_SECONDS)
     except ConnectionError:
         return False
-    return True
+    wanted = set(re.findall(r"[a-z]+", CONTROL_TEXT.lower()))
+    found = set(re.findall(r"[a-z]+", (reading.text or "").lower()))
+    return len(wanted & found) >= CONTROL_SHARE * len(wanted)
 
 
 def _is_install_fault(exc: Exception) -> bool:
@@ -186,11 +229,15 @@ def _slice(seconds: float):
 def _read_whole(path: Path, endpoint: str) -> None:
     from .._document import read_document
 
-    reading = read_document(path, endpoint=endpoint)
+    def confirm() -> None:
+        if not endpoint_reads(endpoint):
+            raise ConnectionError(CONTROL_FAILED)
+
+    reading = read_document(path, endpoint=endpoint, confirm=confirm)
     errors = [page for page in reading.pages if page.status == "error"]
     if errors:
         text = f"{len(errors)} of {reading.page_count} page(s): {errors[0].detail}"
-        if str(errors[0].detail).startswith("endpoint unreachable"):
+        if any(str(page.detail).startswith("endpoint unreach") for page in errors):
             raise ConnectionError(text)
         raise ValueError(text)
 
@@ -198,19 +245,18 @@ def _read_whole(path: Path, endpoint: str) -> None:
 def _read_bands(path: Path, endpoint: str) -> None:
     pages = document_pages(path) or []
     unread = [page["index"] for page in pages if page.get("status") == "unreadable"]
-    for bands in BAND_LADDER:
-        if not unread:
-            return
-        seen = read_document_bands(
-            path, endpoint, unread, bands, lambda: endpoint_reads(endpoint)
-        )
-        entries = {index: seen.get(str(index), {}) for index in unread}
-        if any(
-            entry.get("status") == "error" and not is_settled(entry, bands)
-            for entry in entries.values()
-        ):
-            return  # tried and failed just now, the next run goes on
-        unread = [i for i, entry in entries.items() if entry.get("status") != "text"]
+    # Page by page through all depths, or a page that hangs at the first depth
+    # would keep the others from the next.
+    for index in longest_ago(unread, band_pages(path)):
+        for bands in BAND_LADDER:
+            seen = read_document_bands(
+                path, endpoint, [index], bands, lambda: endpoint_reads(endpoint)
+            )
+            entry = seen.get(str(index), {})
+            if entry.get("status") == "text":
+                break
+            if entry.get("status") == "error" and not is_settled(entry, bands):
+                return  # tried and failed just now, the next run goes on
 
 
 def _has_text_layer(record: Dict[str, Any]) -> bool:
@@ -243,7 +289,7 @@ def work_queue(
     if limit is not None:
         pending = pending[:limit]
 
-    moved = refused = False
+    moved = False
     started = time.monotonic()
     for path, kind in pending:
         remaining = budget - (time.monotonic() - started)
@@ -253,7 +299,7 @@ def work_queue(
         stalled[path.name] = time.time()
         write_json(config.state / STALLED, stalled)
         whole_turn = remaining >= min(config.slice_seconds, budget) * 0.9
-        before = _progress(path)
+        before, texts = _progress(path), _ocr_texts(path)
         try:
             with _slice(min(config.slice_seconds, remaining)):
                 if kind == OCR:
@@ -274,7 +320,8 @@ def work_queue(
                 report.endpoint_down = True
                 stalled.pop(path.name)
                 break
-            refused = refused or isinstance(exc, ConnectionError)
+            if isinstance(exc, ConnectionError):
+                report.refused.append(path.name)
             if _is_install_fault(exc):
                 reason = getattr(exc, "strerror", None) or str(exc)
                 report.install_fault = f"{type(exc).__name__}: {reason}"[:200]
@@ -283,13 +330,14 @@ def work_queue(
         else:
             report.finished += 1
             say(f"  {path.name}: {kind} done")
+        report.read += max(0, _ocr_texts(path) - texts)
         if _progress(path) != before:
             moved = True
             stalled.pop(path.name, None)
     write_json(config.state / STALLED, stalled)
     if moved or report.finished:
         report.install_fault = None  # said per document, and others went through
-    if (refused or report.stuck and not moved) and not report.endpoint_down:
+    if (report.refused or report.stuck and not moved) and not report.endpoint_down:
         report.server_fails = not endpoint_reads(config.endpoint)
     say(
         f"finished={report.finished} advanced={report.advanced} "

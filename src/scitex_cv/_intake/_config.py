@@ -21,6 +21,7 @@ DEFAULT_SSH = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _EVERY = re.compile(r"^[0-9]+(s|min|h|d)$")
+_MODE = re.compile(r"^0?7[0-7]{2}$")
 _UNIT = re.compile(r"^[\w@.:-]+$")
 
 _SOURCE_KEYS = ("name", "host", "path", "min_age_seconds", "max_off_hours")
@@ -46,6 +47,8 @@ intake:
   publish:                            # optional, text back to a host
     host: user@nas.example
     path: /srv/scans/docs
+    folder_mode: "0700"               # who may read it there, "0750" adds the group
+    max_off_hours: 24                 # off for longer is a problem
   timer:
     every: 5min
     after: []                         # units to start first, such as the OCR server
@@ -82,6 +85,8 @@ class IntakeConfig:
     publish_host: Optional[str]
     publish_path: Optional[str]
     publish_seconds: float
+    publish_mode: int
+    publish_max_off_hours: float
     timer_every: str
     timer_after: Tuple[str, ...]
     max_age_hours: float
@@ -165,6 +170,13 @@ def _folder(value: Any, where: str) -> str:
     return value
 
 
+def _mode(value: Any, where: str) -> int:
+    # Quoted only: YAML reads 0750 as octal and 750 as another number.
+    if not isinstance(value, str) or not _MODE.match(value):
+        raise ConfigError(f'{where} must be in quotes and begin with 7, as in "0750"')
+    return int(value, 8)
+
+
 def _sources(entries: Any) -> Tuple[Source, ...]:
     if not isinstance(entries, list) or not entries:
         raise ConfigError("intake.sources must list at least one source")
@@ -203,14 +215,42 @@ def import_yaml():
     return yaml
 
 
+def _refuse_doubled(yaml, text: str, path: Path) -> None:
+    """YAML takes the last of two equal keys without a word. An example added to
+    a file that has settings already would replace them in a running timer."""
+
+    def check(node, where: str) -> None:
+        if isinstance(node, yaml.SequenceNode):
+            for item in node.value:
+                check(item, where)
+        if not isinstance(node, yaml.MappingNode):
+            return
+        seen = set()
+        for key, value in node.value:
+            name = f"{where}{key.value}"
+            # Other sections of the file belong to others.
+            if not where and key.value != "intake":
+                continue
+            if name in seen:
+                raise ConfigError(f"{path}: `{name}` is there twice, keep one")
+            seen.add(name)
+            check(value, f"{name}.")
+
+    check(yaml.compose(text, Loader=yaml.SafeLoader), "")
+
+
 def _read_section(path: Path) -> dict:
     yaml = import_yaml()
     try:
-        payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        _refuse_doubled(yaml, text, path)
+        payload = yaml.safe_load(text)
     except FileNotFoundError as exc:
         raise ConfigError(
             f"no settings at {path}. `scitex-cv intake show-example` prints some"
         ) from exc
+    except ConfigError:
+        raise
     except (OSError, ValueError, yaml.YAMLError) as exc:
         raise ConfigError(f"could not read {path}: {exc}") from exc
     intake = payload.get("intake") if isinstance(payload, dict) else None
@@ -228,7 +268,8 @@ def load_config(explicit: Union[str, Path, None] = None) -> IntakeConfig:
     )
     _refuse_unknown(intake, allowed.split(), "intake")
     ocr = _section(intake, "ocr", ("endpoint", "budget_seconds", "slice_seconds"))
-    publish = _section(intake, "publish", ("host", "path", "seconds"))
+    publish_keys = ("host", "path", "seconds", "folder_mode", "max_off_hours")
+    publish = _section(intake, "publish", publish_keys)
     if publish and not publish.get("host"):
         raise ConfigError("intake.publish.host is missing")
     timer = _section(intake, "timer", ("every", "after"))
@@ -255,6 +296,12 @@ def load_config(explicit: Union[str, Path, None] = None) -> IntakeConfig:
         if publish
         else None,
         publish_seconds=_positive(publish.get("seconds", 150), "publish.seconds"),
+        publish_mode=_mode(
+            publish.get("folder_mode", "0700"), "intake.publish.folder_mode"
+        ),
+        publish_max_off_hours=_positive(
+            publish.get("max_off_hours", 24), "intake.publish.max_off_hours"
+        ),
         timer_every=every,
         timer_after=tuple(str(unit) for unit in after),
         max_age_hours=_positive(intake.get("max_age_hours", 24), "max_age_hours"),

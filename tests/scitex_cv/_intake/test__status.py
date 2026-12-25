@@ -145,3 +145,63 @@ def test_what_is_never_published_is_counted_with_its_reason(after_a_run):
     assert [line for line in lines if line.startswith("not published")] == [
         "not published  1: its pages cannot be counted, damaged or encrypted"
     ]
+
+
+@pytest.fixture
+def touched(tmp_path, configure, make_pdf, said):
+    """``touched(times)``: something changes a file between so many runs."""
+
+    def make(times):
+        inbox = tmp_path / "inbox"
+        source = {"name": "local", "path": str(inbox), "min_age_seconds": 1}
+        config = configure(sources=[source])
+        for version in range(times):
+            make_pdf(inbox / "a.pdf", age=9000 - 10 * version)
+            run(config, said.append)
+        return config
+
+    return make
+
+
+def test_a_file_that_waits_is_shown(touched):
+    # Arrange
+    config = touched(1)
+    # Act
+    lines = as_text(status(config))
+    # Assert
+    assert "source         local: ok, 1 file(s) waiting until they stop changing" in (
+        lines
+    )
+
+
+@pytest.mark.parametrize(
+    "times, hours, healthy",
+    [(5, 5, True), (5, 7, False), (2, 20, True)],
+    ids=["for five hours", "for seven hours", "one upload, then the source went off"],
+)
+def test_a_file_that_never_stops_changing_is_a_problem_after_some_hours(
+    touched, times, hours, healthy
+):
+    # Arrange
+    config = touched(times)
+    # Act
+    found = status(config, now=time.time() + hours * 3600)
+    # Assert
+    assert found["healthy"] is healthy
+
+
+def test_a_document_that_cannot_be_built_is_named_with_the_reason(
+    tmp_path, configure, make_pdf, said
+):
+    # Arrange -- its pages were counted, and cannot be split.
+    config = configure()
+    make_pdf(tmp_path / "inbox/a.pdf")
+    run(config, said.append, publish=False)
+    document = next(config.staging.glob("*.pdf"))
+    document.write_bytes(b"damaged since")
+    # Act
+    run(config, said.append)
+    # Assert
+    assert [line for line in as_text(status(config)) if "not built" in line] == [
+        f"not built      {document.name}: FileDataError"
+    ]

@@ -6,8 +6,8 @@ nothing, 3 somebody's hand is needed. Never 1, which could not be told from an
 interpreter error.
 
 Not a failure of the run: a document that fails while the OCR server reads a
-plain test page, and a source that has been off for less than its
-``max_off_hours``. Both are said.
+plain test page, and a source or a publish host that has been off for less than
+its ``max_off_hours``. All are said.
 
 What will not mend by itself is also written down as ``needs_hand``, and
 ``intake status`` is unhealthy from that moment and not a day later.
@@ -29,7 +29,7 @@ from ._propose import propose_all
 from ._publish import publish_all
 from ._sources import SourceReport, fetch_all, in_error
 from ._stage import stage
-from ._worker import work_queue
+from ._worker import QueueReport, work_queue
 
 RUN_STATE = "status.json"
 #: The name the predecessor of this package used, so the two never run at once.
@@ -40,6 +40,14 @@ EXIT_OK, EXIT_ENDPOINT, EXIT_SETUP = 0, 2, 3
 #: Runs in a row before a thing that may mend by itself counts as broken: a
 #: publish host being restarted, a file that vanished before it was copied.
 SEVERAL = 3
+
+#: Runs in a row in which the OCR server refused documents and read none before
+#: that is a problem of its own, whatever the test page says. Half an hour with
+#: the timer as shipped.
+REFUSED_RUNS = 6
+
+#: Hours a file may keep changing before somebody should look at it.
+CHANGING_HOURS = 6
 
 
 def read_state(config: IntakeConfig) -> Dict[str, Any]:
@@ -86,6 +94,8 @@ def _record_sources(config: IntakeConfig, reports: List[SourceReport]) -> None:
             "detail": report.detail,
             "listed": report.listed,
             "failed": report.failed,
+            "waiting": report.too_new,
+            "changing_since": report.changing_since,
             "failed_runs": before.get("failed_runs", 0) + 1 if report.failed else 0,
             "first_tried": before.get("first_tried") or now,
             "last_ok": now if report.state == "ok" else before.get("last_ok"),
@@ -115,7 +125,38 @@ def source_problems(config: IntakeConfig, now: Optional[float] = None) -> List[s
                 f"source {source.name}: files not fetched in "
                 f"{entry['failed_runs']} runs ({entry.get('detail')})"
             )
+        changing = (now - (entry.get("changing_since") or now)) / 3600
+        if changing > CHANGING_HOURS:
+            found.append(
+                f"source {source.name}: a file has been changing for "
+                f"{changing:.0f} h and is not fetched before it stops"
+            )
     return found
+
+
+def publish_problems(config: IntakeConfig, now: Optional[float] = None) -> List[str]:
+    """A publish host that keeps refusing, or has been off for too long."""
+    now = time.time() if now is None else now
+    entry = read_state(config).get("publish") or {}
+    runs, unsent = entry.get("failed_runs", 0), entry.get("unsent", 0)
+    if runs >= SEVERAL:
+        return [f"publishing failed in {runs} runs in a row ({entry.get('problem')})"]
+    hours = (now - (entry.get("off_since") or now)) / 3600
+    if hours > config.publish_max_off_hours:
+        return [f"publishing: host away for {hours:.0f} h, {unsent} folder(s) wait"]
+    return []
+
+
+def _refusals(config: IntakeConfig, report: QueueReport) -> Dict[str, Any]:
+    """Runs in a row in which the server refused documents and read none, and
+    which documents. A run that could not ask changes nothing."""
+    before = read_state(config).get("refused") or {}
+    if report.read or not report.pending:
+        return {}
+    if not report.refused:
+        return before
+    names = {*(before.get("documents") or []), *report.refused}
+    return {"runs": before.get("runs", 0) + 1, "documents": sorted(names)}
 
 
 def _sync(
@@ -132,7 +173,9 @@ def _sync(
     if counts["failed"]:
         hand.append(f"{counts['failed']} file(s) could not be staged")
     trouble = in_error(reports)
-    return reports, ([trouble] if trouble else []) + hand, hand
+    problems = ([trouble] if trouble else []) + hand
+    _record(config, sync={"problems": problems, "hand": hand})
+    return reports, problems, hand
 
 
 def sync(config: IntakeConfig, say: Callable[[str], None], dry_run: bool = False):
@@ -207,15 +250,28 @@ def _run(config, say, budget, limit, fetch, publish):
     code = EXIT_OK
     if fetch:
         _, problems, hand = _sync(config, say)
-        code = EXIT_SETUP if problems else EXIT_OK
+    else:  # leaving a step out does not mend what it found the last time
+        last = read_state(config).get("sync") or {}
+        problems = list(last.get("problems") or [])
+        hand = list(last.get("hand") or [])
+    code = EXIT_SETUP if problems else EXIT_OK
     report = work_queue(config, say, budget=budget, limit=limit)
-    _record(config, failed=report.failed, stuck=report.stuck)
+    refused = _refusals(config, report)
+    _record(config, failed=report.failed, stuck=report.stuck, refused=refused)
     if report.install_fault:
         hand.append(f"no document could be worked on: {report.install_fault}")
         problems.append(hand[-1])
         code = EXIT_SETUP
     if report.server_fails:
         hand.append("the OCR endpoint answers and reads nothing, not even a test page")
+        problems.append(hand[-1])
+        code = EXIT_ENDPOINT
+    elif refused.get("runs", 0) >= REFUSED_RUNS and len(refused["documents"]) > 1:
+        # One document alone may be at fault. Several are not, all in a row.
+        hand.append(
+            f"the OCR endpoint refused {len(refused['documents'])} documents in "
+            f"{refused['runs']} runs in a row and read none, only a test page"
+        )
         problems.append(hand[-1])
         code = EXIT_ENDPOINT
     if report.endpoint_down:
@@ -229,15 +285,19 @@ def _run(config, say, budget, limit, fetch, publish):
         code = code or EXIT_SETUP
     if publish:
         sent = publish_all(config, say)
-        # Once is no error: the text is on disk and is sent later.
-        before = (read_state(config).get("publish") or {}).get("failed_runs", 0)
-        sent["failed_runs"] = before + 1 if sent["problem"] else 0
+        # Once is no error: the text is on disk and is sent later. Neither is a
+        # host that is off for some hours.
+        before = read_state(config).get("publish") or {}
+        refused_it = sent["problem"] and not sent["off"]
+        sent["failed_runs"] = before.get("failed_runs", 0) + 1 if refused_it else 0
+        off_since = before.get("off_since") or time.time()
+        sent["off_since"] = off_since if sent["off"] else None
         _record(config, publish=sent)
-        if sent["failed_runs"] >= SEVERAL:
-            text = f"publishing failed in {sent['failed_runs']} runs in a row"
-            hand.append(f"{text} ({sent['problem']})")
-            problems.append(hand[-1])
-            code = code or EXIT_SETUP
+    trouble = publish_problems(config)
+    if trouble:
+        hand += trouble
+        problems += trouble
+        code = code or EXIT_SETUP
     return problems, hand, code
 
 

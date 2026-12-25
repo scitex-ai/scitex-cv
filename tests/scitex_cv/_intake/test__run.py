@@ -3,6 +3,7 @@
 import fcntl
 import os
 import re
+import time
 
 import pytest
 
@@ -123,6 +124,69 @@ def test_a_file_that_cannot_be_staged_is_no_success(configure, make_pdf, said):
     )
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads everything")
+def test_a_run_without_fetching_does_not_clear_a_staging_failure(
+    configure, make_pdf, said
+):
+    # Arrange
+    config = configure()
+    make_pdf(config.raw / "local/a.pdf").chmod(0)
+    run(config, said.append)
+    # Act
+    code = run(config, said.append, fetch=False)
+    # Assert
+    assert (code, status(config)["healthy"], "last_success" in read_state(config)) == (
+        3,
+        False,
+        False,
+    )
+
+
+@pytest.fixture
+def six_runs(tmp_path, configure, make_pdf, ocr, said):
+    """``six_runs(papers)``: runs in which the server refuses these papers and
+    reads the test page. Returns the settings and the exit codes."""
+
+    def make(papers):
+        config = configure()
+        ocr.square_code = 500
+        for mark in range(papers):
+            make_pdf(tmp_path / f"inbox/{mark}.pdf", mark=mark, square=0)
+        return config, [run(config, said.append) for _ in range(6)]
+
+    return make
+
+
+def test_papers_refused_in_six_runs_in_a_row_are_a_problem(six_runs):
+    # Arrange
+    papers = 2
+    # Act
+    config, codes = six_runs(papers)
+    # Assert
+    assert (codes, status(config)["healthy"]) == ([0] * 5 + [2], False)
+
+
+def test_one_paper_refused_in_every_run_is_no_fault_of_the_server(six_runs):
+    # Arrange
+    papers = 1
+    # Act
+    config, codes = six_runs(papers)
+    # Assert
+    assert (codes, status(config)["healthy"]) == ([0] * 6, True)
+
+
+def test_a_paper_that_is_read_ends_the_row_of_refusals(
+    six_runs, tmp_path, make_pdf, said
+):
+    # Arrange
+    config, _ = six_runs(2)
+    make_pdf(tmp_path / "inbox/good.pdf", mark=9)
+    # Act
+    code = run(config, said.append)
+    # Assert
+    assert (code, status(config)["healthy"]) == (0, True)
+
+
 def test_a_run_in_which_every_reading_fails_is_no_success(
     tmp_path, configure, make_pdf, ocr, said
 ):
@@ -163,6 +227,38 @@ def test_publishing_that_fails_three_times_in_a_row_is_an_error(refusing, said):
     codes = [run(config, said.append) for _ in range(3)]
     # Assert
     assert (codes, status(config)["healthy"]) == ([0, 0, 3], False)
+
+
+@pytest.fixture
+def switched_off(tmp_path, configure, far_shell, make_pdf):
+    """A publish host that does not answer, as while it is being restarted."""
+    with open(far_shell, "w") as handle:
+        handle.write("#!/bin/sh\necho 'No route to host' >&2\nexit 255\n")
+    where = {"host": "user@far.example", "path": str(tmp_path / "far docs")}
+    config = configure(ssh=far_shell, publish=where)
+    make_pdf(tmp_path / "inbox/scan.pdf")
+    return config
+
+
+def test_a_publish_host_that_is_off_for_a_while_is_no_error(switched_off, said):
+    # Arrange
+    config = switched_off
+    # Act
+    codes = [run(config, said.append) for _ in range(5)]
+    # Assert
+    assert (codes, status(config)["healthy"]) == ([0] * 5, True)
+
+
+def test_a_publish_host_that_is_off_for_more_than_a_day_is_a_problem(
+    switched_off, said
+):
+    # Arrange
+    config = switched_off
+    run(config, said.append)
+    # Act
+    problems = status(config, now=time.time() + 25 * 3600)["problems"]
+    # Assert
+    assert "publishing: host away for 25 h, 1 folder(s) wait" in problems
 
 
 def test_publishing_that_works_again_is_healthy_again(refusing, tmp_path, said):

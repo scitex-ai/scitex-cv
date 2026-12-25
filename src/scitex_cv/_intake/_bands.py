@@ -37,6 +37,8 @@ MAX_TOKENS = 8192
 
 BAND_SUFFIX = ".docs-bands.json"
 
+CONTROL_FAILED = "the endpoint reads nothing, not even a test page"
+
 
 def band_sidecar_for(document: Path) -> Path:
     return document.with_name(document.name + BAND_SUFFIX)
@@ -74,6 +76,14 @@ def is_settled(entry: Optional[Dict[str, Any]], bands: int) -> bool:
     if entry.get("partial") or entry.get("status") == "error":
         return depth > bands
     return depth >= bands
+
+
+def longest_ago(indexes: List[int], pages: Dict[str, Dict[str, Any]]) -> List[int]:
+    """Pages nobody looked at yet first, then the one tried longest ago, so a
+    page that never finishes keeps no other waiting. The sidecar holds the pages
+    in the order they were last written."""
+    order = {key: position for position, key in enumerate(pages)}
+    return sorted(indexes, key=lambda i: (order.get(str(i), -1), i))
 
 
 def _render_band(page, index: int, bands: int):
@@ -145,21 +155,21 @@ def read_document_bands(
 
     ``is_alive`` tells a page the endpoint cannot digest from an endpoint that
     is down or fails everything. Only the first is counted against the page. The
-    second raises ``ConnectionError``, or three runs would retire the page.
+    second raises ``ConnectionError``, or three runs would retire the page. It
+    is asked as well before a page of which no band gave text is settled.
     """
     pymupdf = _import_pymupdf()
     sidecar = band_sidecar_for(path)
     pages = band_pages(path)
 
     def record(index: int, entry: Dict[str, Any]) -> None:
+        pages.pop(str(index), None)  # written last is last, see longest_ago
         pages[str(index)] = entry
         payload = {"document": str(path), "bands": BAND_LADDER[0], "pages": pages}
         write_json(sidecar, payload)
 
     with pymupdf.open(str(path)) as document:
-        # A page nobody looked at yet goes first, or one that never finishes
-        # within a run would keep the pages after it waiting for ever.
-        for index in sorted(indexes, key=lambda i: (str(i) in pages, i)):
+        for index in longest_ago(indexes, pages):
             before = pages.get(str(index))
             if is_settled(before, bands):
                 continue
@@ -201,6 +211,9 @@ def read_document_bands(
             except BaseException:  # the time slice is over
                 persist(list(done))
                 raise
+            if entry["status"] != "text" and not is_alive():
+                persist([])  # the answers of a server that reads nothing
+                raise ConnectionError(CONTROL_FAILED)
             record(index, {**entry, "band_count": bands, "error_attempts": 0})
     return pages
 

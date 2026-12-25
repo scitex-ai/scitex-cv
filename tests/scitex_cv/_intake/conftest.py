@@ -19,6 +19,12 @@ import pytest
 pymupdf = pytest.importorskip("pymupdf")
 yaml = pytest.importorskip("yaml")
 
+#: What a server that works answers to the test page of the intake.
+CONTROL = """<p>Test page of the document intake.</p>
+<p>The quick brown fox jumps over the lazy dog.</p>
+<p>Seven wizards mix five quarts of green liquor.</p>
+<p>When these words come back, the server reads.</p>"""
+
 LAYOUT = json.dumps([{"label": "Text", "bbox": "1 2 3 4", "count": 10}])
 
 
@@ -35,14 +41,19 @@ def _size(body: dict) -> tuple:
 
 
 class OcrServer:
-    """Answers like a llama-server. ``whole`` and ``band`` are the answers."""
+    """Answers like a llama-server. ``whole`` and ``band`` are the answers, and
+    ``control`` the one to an A4 page, which only the test page of the intake is.
+    """
 
     def __init__(self):
         self.whole = "<p>Invoice</p><p>2026-01-05</p>"
         self.band = "<p>Invoice from a band</p>"
+        self.control = CONTROL
         self.code = 200
+        #: Applied to images of the size real pages have.
+        self.large_code = 200
         self.delay = 0.0
-        #: Applied to square pages only, see ``make_pdf(square=...)``.
+        #: Applied to square pages and their bands, see ``make_pdf(square=...)``.
         self.square_code = 200
         self.square_delay = 0.0
         self.requests = 0
@@ -53,10 +64,16 @@ class OcrServer:
                 outer.requests += 1
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 width, height = _size(body)
-                square = abs(width - height) < 3
+                shape = width / height
+                square = any(abs(shape - cuts) < 0.05 for cuts in (1, 3, 6))
                 time.sleep(outer.square_delay if square else outer.delay)
                 # A page of the tests is upright, a band of it lies on its side.
                 text = outer.band if width > height + 3 else outer.whole
+                if abs(shape - 595 / 842) < 0.01:
+                    text = outer.control
+                code = outer.square_code if square else outer.code
+                if max(width, height) > 1000 and code == 200:
+                    code = outer.large_code
                 answer = json.dumps(
                     {
                         "choices": [{"message": {"content": text}}],
@@ -64,7 +81,7 @@ class OcrServer:
                     }
                 ).encode()
                 try:
-                    self.send_response(outer.square_code if square else outer.code)
+                    self.send_response(code)
                     self.end_headers()
                     self.wfile.write(answer)
                 except (BrokenPipeError, ConnectionResetError):
