@@ -1,0 +1,10 @@
+# Project-local CLI-audit token dictionary (scitex-dev audit-cli §1d).
+# The package ships the same list as src/scitex_cv/_cli_audit_dict.yaml, for the
+# audit of a package that mounts these commands (`scitex cv ...`).
+nouns:
+  # `cv` = computer vision, the name under which `scitex` mounts this package.
+  - cv
+intransitive_verbs:
+  # `intake run`: one pass of the intake. The object is the group, the folders
+  # come from the settings, as in `scitex-storage document-sorter run`.
+  - run

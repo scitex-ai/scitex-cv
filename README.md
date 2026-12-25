@@ -39,11 +39,15 @@ scitex_cv/
 ├── _io.py             ← image I/O wrappers (PIL / OpenCV backends)
 ├── _transform.py      ← geometric transforms (resize, crop, rotate)
 ├── _filters.py        ← blur, sharpen, edge-detect filters
-└── _draw.py           ← annotation helpers (draw boxes, text, masks)
+├── _draw.py           ← annotation helpers (draw boxes, text, masks)
+├── _ocr.py            ← image → text (EasyOCR; optional `ocr` extra)
+├── _document/         ← PDF → text per page, resumable
+├── _intake/           ← unattended reading of scanned documents (optional `intake` extra)
+└── _tables/           ← image → tables with cell boxes and checks (optional `tables` extra)
 ```
 
 Thin, opinionated wrapper around PIL + OpenCV — every public name in
-`__init__.py` re-exports from one of the four leaf modules above.
+`__init__.py` re-exports from one of the five leaf modules above.
 
 ## Quick Start
 
@@ -91,9 +95,40 @@ cv.line(img, (0, 0), (100, 100))
 cv.arrow(img, (0, 0), (50, 50))
 cv.text(img, "label", (10, 30))
 cv.polylines(img, points=np.array([[0, 0], [100, 0], [100, 100]]))
+
+# OCR (image → text; requires the optional `ocr` extra: pip install 'scitex-cv[ocr]')
+cv.ocr("scan.png")                       # → recognized text (str)
+cv.ocr(img, languages=("en",))           # in-memory array, English only
+cv.ocr(img, detail=True)                 # → [(bbox, text, confidence), ...]
+
+# Tables (image-only PDF pages; optional `tables` extra, then `scitex-cv models fetch` once)
+tables = cv.read_tables("page.png")      # → [Table]; CPU ONNX, no download at read time
+tables[0].rows, tables[0].df, tables[0].warnings   # grid, DataFrame, failed checks
+cv.read_tables("page.png", vlm=my_vlm)   # VLM fallback; disagreeing cells flagged
+```
+
+```bash
+scitex-cv tables read report.pdf --page 1 --json
+```
+
+```bash
+# Unattended reading of scans from several folders (extra `intake`)
+scitex-cv intake show-example            # settings: put them in ~/.scitex/cv/config.yaml, once
+scitex-cv intake sync --dry-run          # what would be fetched
+scitex-cv intake run                     # fetch, read, propose, publish
+scitex-cv intake status --json           # exit 1 when it stands still or needs a hand
+scitex-cv intake install-timer --yes     # systemd user timer
 ```
 
 </details>
+
+## Environment Variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SCITEX_CV_MODELS_DIR` | `$SCITEX_DIR/cv/models` (`~/.scitex/cv/models`) | Local ONNX models for `read_tables`. Filled once by `scitex-cv models fetch`; never downloaded at read time. |
+| `SCITEX_CV_CONFIG` | `~/.scitex/cv/config.yaml` | Settings of `scitex-cv intake`. |
+| `SCITEX_DIR` | `~/.scitex` | Ecosystem-wide user root. |
 
 ## Demo
 
