@@ -3,7 +3,6 @@
 import json
 import os
 import tarfile
-from contextlib import suppress
 
 import pytest
 
@@ -283,20 +282,28 @@ def test_what_is_never_published_is_said_with_the_reason(configure, said):
     ]
 
 
-@pytest.mark.parametrize("taken", [False, True], ids=["free", "name taken"])
-def test_a_long_japanese_name_fits_the_file_system(tmp_path, taken):
+LONG = {"source_name": "書" * 80 + ".pdf", "sha256": "a" * 64}
+
+
+def test_a_long_japanese_name_fits_the_file_system(tmp_path):
     # Arrange
-    record = {"source_name": "書" * 80 + ".pdf", "sha256": "a" * 64}
-    folder = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", record)
-    if taken:
-        folder.mkdir()
-        (folder / "meta.json").write_text(json.dumps({"sha256": "b" * 64}))
+    folder = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", LONG)
     # Act
-    found = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", record)
-    with suppress(FileExistsError):
-        found.mkdir()
+    folder.mkdir()
     # Assert
-    assert (found.is_dir(), found == folder) == (True, not taken)
+    assert folder.name.startswith("20260105-120000_" + "書" * 79)
+
+
+def test_a_long_name_that_is_taken_fits_with_its_hash(tmp_path):
+    # Arrange -- another paper has the folder of this name.
+    folder = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", LONG)
+    folder.mkdir()
+    (folder / "meta.json").write_text(json.dumps({"sha256": "b" * 64}))
+    # Act
+    second = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", LONG)
+    second.mkdir()
+    # Assert
+    assert second.name.endswith("書_aaaaaaaa")
 
 
 def test_a_name_that_fitted_before_keeps_its_folder(tmp_path):

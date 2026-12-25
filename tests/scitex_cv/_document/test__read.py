@@ -141,7 +141,7 @@ class TestResumingADocument:
         pages[1] = {"index": 1, "status": "error", "detail": "HTTP Error 500"}
         payload = {"sidecar_version": 1, "ladder_fingerprint": "", "pages": pages}
         sidecar_path_for(path).write_text(json.dumps(payload))
-        return path
+        yield path
 
     def test_an_interrupted_reread_keeps_the_other_pages(self, three_pages):
         # Arrange — an endpoint that accepts and never answers, and an alarm.

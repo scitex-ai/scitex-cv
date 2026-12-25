@@ -55,21 +55,28 @@ def _verify(*units) -> int:
     return subprocess.run(words, capture_output=True).returncode
 
 
-@pytest.mark.skipif(shutil.which("systemd-analyze") is None, reason="needs systemd")
-def test_systemd_accepts_the_units(tmp_path, configure):
+@pytest.fixture
+def verify(tmp_path):
+    """``_verify``, once it has shown that it can tell good units from bad."""
+    if shutil.which("systemd-analyze") is None:
+        pytest.skip("needs systemd")
+    for name, program in (("good", "/bin/true"), ("bad", "no/path")):
+        text = f"[Service]\nExecStart={program}\n"
+        (tmp_path / f"{name}.service").write_text(text)
+    if _verify(tmp_path / "good.service") or not _verify(tmp_path / "bad.service"):
+        pytest.skip("systemd-analyze cannot tell good units from bad ones here")
+    yield _verify
+
+
+def test_systemd_accepts_the_units(tmp_path, configure, verify):
     # Arrange -- the program is one that exists, whatever is installed here.
     plan = plan_timer(configure(timer={"every": "7min"}), tmp_path / "units")
     install_timer(plan, enable=False)
     line = f"ExecStart={_quote(_executable())}"
     service = plan.service.replace(line, 'ExecStart="/bin/true"')
     (plan.folder / f"{UNIT}.service").write_text(service)
-    (tmp_path / "good.service").write_text("[Service]\nExecStart=/bin/true\n")
-    (tmp_path / "bad.service").write_text("[Service]\nExecStart=no/path\n")
-    control = [_verify(tmp_path / f"{name}.service") for name in ("good", "bad")]
-    if control[0] != 0 or control[1] == 0:
-        pytest.skip("systemd-analyze cannot tell good units from bad ones here")
     # Act
-    code = _verify(*plan.files)
+    code = verify(*plan.files)
     # Assert
     assert code == 0
 
