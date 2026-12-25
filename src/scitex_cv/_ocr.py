@@ -49,7 +49,7 @@ def torch_build_has_kernels_for_local_gpu() -> bool:
     ``sm_75/80/86/90/100/120`` and the card is ``sm_61``. The driver is fine;
     only the kernels for this card are missing. So the obvious probe reports a
     usable GPU and every torch-backed engine then selects one that cannot run.
-    (Measured by the grant agent on scitex-compute-03, 2026-08-10.)
+    (Measured on a server with this card, 2026-08-10.)
 
     The name carries the scope boundary on purpose: this is a fact about a
     torch build, NOT about the card. Engines on other runtimes — CTranslate2,
