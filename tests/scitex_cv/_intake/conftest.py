@@ -109,12 +109,12 @@ def ocr():
 @pytest.fixture
 def make_pdf():
     """``make_pdf(path, pages, text)``: scanned-looking pages, or a text layer.
-    ``square`` is the index of a page the server can be told to choke on."""
+    ``square`` lists the pages the server can be told to choke on."""
 
-    def make(path, pages=1, text=None, age=3600.0, mark=1, square=None):
+    def make(path, pages=1, text=None, age=3600.0, mark=1, square=()):
         with pymupdf.open() as document:
             for number in range(pages):
-                tall = 300 if number == square else 400
+                tall = 300 if number in square else 400
                 page = document.new_page(width=300, height=tall)
                 if text:
                     page.insert_text((30, 60), text)

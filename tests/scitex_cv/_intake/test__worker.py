@@ -161,7 +161,7 @@ def test_one_paper_the_server_cannot_digest_is_no_broken_server(
 ):
     # Arrange -- the only document left, and it fails on every run.
     ocr.square_code = 500
-    make_pdf(config.staging / "a_00000000.pdf", square=0)
+    make_pdf(config.staging / "a_00000000.pdf", square=[0])
     # Act
     report = work_queue(config, said.append)
     # Assert
@@ -236,7 +236,7 @@ def test_text_read_earlier_survives_a_slice_that_ends_in_a_reread(
     # Arrange -- page 1 of 5 is read again and takes longer than the slice.
     config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 3.0})
     ocr.square_delay = 8.0
-    path = make_pdf(config.staging / "a_00000000.pdf", pages=5, square=1)
+    path = make_pdf(config.staging / "a_00000000.pdf", pages=5, square=[1])
     _read_before(path, 5, failed=1)
     # Act
     work_queue(config, said.append)
@@ -255,7 +255,7 @@ def hanging(configure, make_pdf, ocr, said):
     """After one run: the first page of the document never finished."""
     config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 3.0})
     ocr.square_delay = 8.0
-    path = make_pdf(config.staging / "a_00000000.pdf", pages=3, square=0)
+    path = make_pdf(config.staging / "a_00000000.pdf", pages=3, square=[0])
     report = work_queue(config, said.append, limit=1)
     return config, path, report
 
@@ -281,20 +281,24 @@ def two_bad(configure, make_pdf, ocr):
     """A document of which page 0 hangs every time, and all the rest is read."""
     config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 3.0})
     ocr.square_delay = 8.0
-    path = make_pdf(config.staging / "a_00000000.pdf", pages=3, square=0)
+    path = make_pdf(config.staging / "a_00000000.pdf", pages=3, square=[0])
     _read_before(path, 3, failed=2)
     return config, path
 
 
-def test_two_bad_pages_of_one_document_do_not_block_each_other(two_bad, said):
-    # Arrange -- page 2 got one HTTP 500, and both were tried before.
-    config, path = two_bad
-    _set_page(path, 0, status="error", detail="interrupted while being read")
+def test_two_pages_that_hang_do_not_keep_a_third_unread(configure, make_pdf, ocr, said):
+    # Arrange -- pages 0 and 1 hang every time, page 2 got one HTTP 500.
+    config = configure(ocr={"endpoint": ocr.url, "slice_seconds": 3.0})
+    ocr.square_delay = 8.0
+    path = make_pdf(config.staging / "a_00000000.pdf", pages=3, square=[0, 1])
+    _read_before(path, 3, failed=2)
+    for index in (0, 1):
+        _set_page(path, index, status="error", detail="interrupted while being read")
     # Act
-    for _ in range(2):
+    for _ in range(4):
         work_queue(config, said.append)
     # Assert
-    assert [p["status"] for p in document_pages(path)] == ["error", "text", "text"]
+    assert [p["status"] for p in document_pages(path)] == ["error", "error", "text"]
 
 
 HANGS = {"status": "partial", "partial": True, "band_count": 3, "bands": []}

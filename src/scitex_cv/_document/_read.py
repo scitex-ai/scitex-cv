@@ -181,6 +181,7 @@ def read_document(
     fingerprint = ladder_fingerprint(ladder)
 
     previous: Dict[int, PageReading] = {}
+    failed: Dict[int, PageReading] = {}
     #: Pages that failed or were interrupted, the one tried longest ago first.
     tried: List[int] = []
     if not force:
@@ -195,6 +196,7 @@ def read_document(
                     previous[page.index] = page
                 elif page is not None and page.detail != NOT_REACHED:
                     tried.append(page.index)
+                    failed[page.index] = page
             order = payload.get("tried")  # absent in older sidecars
             if isinstance(order, list):
                 tried.sort(key=lambda i: order.index(i) if i in order else -1)
@@ -210,9 +212,11 @@ def read_document(
 
     try:
         total = document.page_count
-        # What is known already stays in every interim sidecar.
+        # What is known already stays in every interim sidecar, also that a page
+        # failed. Forgotten, it would come first again as one never reached.
+        known = {**failed, **previous}
         pages: Dict[int, PageReading] = {
-            index: previous.get(index) or _pending(index, NOT_REACHED)
+            index: known.get(index) or _pending(index, NOT_REACHED)
             for index in range(total)
         }
 

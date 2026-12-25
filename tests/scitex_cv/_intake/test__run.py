@@ -4,6 +4,7 @@ import fcntl
 import os
 import re
 import time
+from pathlib import Path
 
 import pytest
 
@@ -151,7 +152,7 @@ def six_runs(tmp_path, configure, make_pdf, ocr, said):
         config = configure()
         ocr.square_code = 500
         for mark in range(papers):
-            make_pdf(tmp_path / f"inbox/{mark}.pdf", mark=mark, square=0)
+            make_pdf(tmp_path / f"inbox/{mark}.pdf", mark=mark, square=[0])
         return config, [run(config, said.append) for _ in range(6)]
 
     return make
@@ -232,8 +233,8 @@ def test_publishing_that_fails_three_times_in_a_row_is_an_error(refusing, said):
 @pytest.fixture
 def switched_off(tmp_path, configure, far_shell, make_pdf):
     """A publish host that does not answer, as while it is being restarted."""
-    with open(far_shell, "w") as handle:
-        handle.write("#!/bin/sh\necho 'No route to host' >&2\nexit 255\n")
+    refused = "#!/bin/sh\necho 'No route to host' >&2\nexit 255\n"
+    Path(far_shell).write_text(refused)
     where = {"host": "user@far.example", "path": str(tmp_path / "far docs")}
     config = configure(ssh=far_shell, publish=where)
     make_pdf(tmp_path / "inbox/scan.pdf")
