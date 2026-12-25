@@ -6,6 +6,7 @@
   scitex-cv tables read <image|pdf> [--page N] [--engine rapid] [--json]
   scitex-cv models list [--json]
   scitex-cv models fetch [--dir DIR] [--force]
+  scitex-cv intake run|sync|publish|status|show-example|install-timer|remove-timer
   scitex-cv dev list-python-apis [-v] [--json]
   scitex-cv skills list|get|install
 
@@ -20,6 +21,8 @@ import time
 from pathlib import Path
 
 import click
+
+from ._intake import intake
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
 
@@ -52,7 +55,11 @@ def _print_help_recursive(ctx, group, prefix="scitex-cv"):
 
 \b
 State: table-reader models live in $SCITEX_CV_MODELS_DIR, else
-~/.scitex/cv/models ($SCITEX_DIR/cv/models). No config.yaml is read.
+~/.scitex/cv/models ($SCITEX_DIR/cv/models).
+
+\b
+Config: read by `intake` only, highest first: --config, $SCITEX_CV_CONFIG,
+<project>/.scitex/cv/config.yaml, ~/.scitex/cv/config.yaml.
 
 \b
 Example:
@@ -74,6 +81,9 @@ def main(ctx, help_recursive, as_json):
         ctx.exit(0)
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
+
+
+main.add_command(intake)
 
 
 # --------------------------------------------------------------------- tables

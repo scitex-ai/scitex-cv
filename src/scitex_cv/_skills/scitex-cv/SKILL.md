@@ -35,3 +35,4 @@ signatures.
 - [03_python-api.md](03_python-api.md) — Python API surface
 - [04_cli-reference.md](04_cli-reference.md) — `scitex-cv` commands
 - [05_read-tables.md](05_read-tables.md) — tables from image-only PDF pages (`read_tables`, `scitex-cv tables read`)
+- [06_document-intake.md](06_document-intake.md) — unattended reading of scanned documents (`scitex-cv intake`)

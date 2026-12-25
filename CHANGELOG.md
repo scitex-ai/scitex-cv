@@ -7,6 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`scitex-cv intake`: unattended reading of scanned documents** (extra `intake`). `intake run` fetches new files from a list of folders (this machine or over ssh, only read), gives each a name from its time and content hash, reads it with `read_document`, looks again at unread pages cut into bands, proposes a place by rules you supply, and publishes text and page PDFs. `intake status` counts documents and documents without text, and exits 1 when no run succeeded for 24 hours. `intake install-timer` writes a systemd user timer. Settings are the `intake` section of `config.yaml`. See skill page `06_document-intake`.
+
+### Fixed
+
+- A sidecar cut off inside a multi-byte character is redone like any other damaged one. `read_document` raised `UnicodeDecodeError` for it.
+
 ## [0.6.0] — 2026-12-24
 
 ### Added

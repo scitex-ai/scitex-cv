@@ -41,6 +41,8 @@ scitex_cv/
 ├── _filters.py        ← blur, sharpen, edge-detect filters
 ├── _draw.py           ← annotation helpers (draw boxes, text, masks)
 ├── _ocr.py            ← image → text (EasyOCR; optional `ocr` extra)
+├── _document/         ← PDF → text per page, resumable
+├── _intake/           ← unattended reading of scanned documents (optional `intake` extra)
 └── _tables/           ← image → tables with cell boxes and checks (optional `tables` extra)
 ```
 
@@ -109,6 +111,15 @@ cv.read_tables("page.png", vlm=my_vlm)   # VLM fallback; disagreeing cells flagg
 scitex-cv tables read report.pdf --page 1 --json
 ```
 
+```bash
+# Unattended reading of scans from several folders (extra `intake`)
+scitex-cv intake show-example > ~/.scitex/cv/config.yaml   # then edit it
+scitex-cv intake sync --dry-run          # what would be fetched
+scitex-cv intake run                     # fetch, read, propose, publish
+scitex-cv intake status --json           # exit 1 when nothing succeeded for 24 h
+scitex-cv intake install-timer --yes     # systemd user timer
+```
+
 </details>
 
 ## Environment Variables
@@ -116,6 +127,7 @@ scitex-cv tables read report.pdf --page 1 --json
 | Variable | Default | Purpose |
 |---|---|---|
 | `SCITEX_CV_MODELS_DIR` | `$SCITEX_DIR/cv/models` (`~/.scitex/cv/models`) | Local ONNX models for `read_tables`. Filled once by `scitex-cv models fetch`; never downloaded at read time. |
+| `SCITEX_CV_CONFIG` | `~/.scitex/cv/config.yaml` | Settings of `scitex-cv intake`. |
 | `SCITEX_DIR` | `~/.scitex` | Ecosystem-wide user root. |
 
 ## Demo
