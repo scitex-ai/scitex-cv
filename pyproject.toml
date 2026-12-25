@@ -64,6 +64,11 @@ tables = [
     "pandas",
     "pymupdf",  # `scitex-cv tables read <pdf>` renders the page first
 ]
+intake = [
+    # `scitex-cv intake`: unattended reading of scanned documents.
+    "pymupdf",
+    "pyyaml",  # settings and filing rules
+]
 title-card = [
     # Opening/closing title-card rendering in scitex_cv._dev._title_card;
     # imported behind a try/except ImportError guard with an install hint.
@@ -94,7 +99,7 @@ all = [
     # Note this makes `[all]` heavy: easyocr pulls torch. The alternative —
     # keeping ocr out — means `[all]` does not mean all, which is the worse
     # surprise. The Surya engine needs no extra at all (it is an HTTP call).
-    "scitex-cv[dev,docs,ocr,pdf,tables,title-card]",
+    "scitex-cv[dev,docs,intake,ocr,pdf,tables,title-card]",
 ]
 
 [project.urls]

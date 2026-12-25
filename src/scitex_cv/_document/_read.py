@@ -24,7 +24,7 @@ verified FALSE on 2026-08-10: scitex-io carries PDF metadata (XMP) only.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from .._ocr_surya import (
     SURYA_DEFAULT_ENDPOINT,
@@ -121,6 +121,14 @@ def page_ink_fraction(image) -> float:
     return float(np.count_nonzero(grey < INK_LEVEL)) / float(grey.size)
 
 
+#: ``detail`` of a page whose turn has not come. Any other ``error`` was tried.
+NOT_REACHED = "not yet processed"
+
+
+#: Verdicts without characters that settle a page.
+_TEXTLESS = (STATUS_BLANK, STATUS_UNREADABLE)
+
+
 def _pending(index: int, detail: str) -> PageReading:
     """Placeholder for a page not yet processed, used in interim sidecars."""
     return PageReading(
@@ -143,6 +151,7 @@ def read_document(
     force: bool = False,
     max_tokens: int = 4096,
     timeout: float = 300.0,
+    confirm: Optional[Callable[[], None]] = None,
 ) -> DocumentReading:
     """Read every page of ``path``, resuming from a sidecar when one exists.
 
@@ -153,6 +162,11 @@ def read_document(
     A PDF page carrying a real text layer is taken from that layer and OCR is
     skipped entirely — faster and more accurate — recording
     ``source="pdf-text-layer"`` so the caller can tell which path ran.
+
+    ``confirm`` is called before a page the endpoint answered without any
+    characters is settled as ``blank`` or ``unreadable``. When it raises, the
+    page stays unread and the exception goes to the caller: a server that has
+    lost its model answers every page like that.
 
     Returns
     -------
@@ -167,6 +181,9 @@ def read_document(
     fingerprint = ladder_fingerprint(ladder)
 
     previous: Dict[int, PageReading] = {}
+    failed: Dict[int, PageReading] = {}
+    #: Pages that failed or were interrupted, the one tried longest ago first.
+    tried: List[int] = []
     if not force:
         payload = read_sidecar(sidecar)
         if payload is not None:
@@ -177,6 +194,12 @@ def read_document(
                 page = page_from_payload(entry)
                 if page is not None and reusable(page, stored, fingerprint):
                     previous[page.index] = page
+                elif page is not None and page.detail != NOT_REACHED:
+                    tried.append(page.index)
+                    failed[page.index] = page
+            order = payload.get("tried")  # absent in older sidecars
+            if isinstance(order, list):
+                tried.sort(key=lambda i: order.index(i) if i in order else -1)
 
     pymupdf = _import_pymupdf()
     try:
@@ -187,15 +210,37 @@ def read_document(
             "plain image rather than a PDF, call ocr_surya() on it directly."
         ) from exc
 
-    pages: List[PageReading] = []
     try:
         total = document.page_count
-        for index in range(total):
-            carried = previous.get(index)
-            pages.append(
-                carried
-                if carried is not None
-                else _read_one_page(
+        # What is known already stays in every interim sidecar, also that a page
+        # failed. Forgotten, it would come first again as one never reached.
+        known = {**failed, **previous}
+        pages: Dict[int, PageReading] = {
+            index: known.get(index) or _pending(index, NOT_REACHED)
+            for index in range(total)
+        }
+
+        def persist() -> DocumentReading:
+            reading = DocumentReading(
+                path=str(document_path),
+                page_count=total,
+                pages=tuple(pages[index] for index in range(total)),
+                ladder=ladder,
+            )
+            write_sidecar(sidecar, reading, tried)
+            return reading
+
+        missing = [index for index in range(total) if index not in previous]
+        # A page that failed or was interrupted before comes after the new ones,
+        # and among those the one tried longest ago is first. So neither one
+        # page that never finishes nor two of them keep any other page unread.
+        again = [index for index in tried if index in missing]
+        for index in [i for i in missing if i not in again] + again:
+            if index in tried:
+                tried.remove(index)
+            tried.append(index)
+            try:
+                pages[index] = _read_one_page(
                     document,
                     index,
                     ladder=ladder,
@@ -204,33 +249,21 @@ def read_document(
                     max_tokens=max_tokens,
                     timeout=timeout,
                 )
-            )
+                asked = pages[index].attempts > 0
+                if confirm and asked and pages[index].status in _TEXTLESS:
+                    confirm()
+            except BaseException:  # the caller's time is over, or Ctrl-C
+                pages[index] = _pending(index, "interrupted while being read")
+                persist()
+                raise
+            if pages[index].status != STATUS_ERROR:
+                tried.remove(index)
             # Persist after EVERY page, not once at the end. A sidecar written
             # only on completion is useless in exactly the case it exists for.
-            write_sidecar(
-                sidecar,
-                DocumentReading(
-                    path=str(document_path),
-                    page_count=total,
-                    pages=tuple(pages)
-                    + tuple(
-                        _pending(i, "not yet processed")
-                        for i in range(len(pages), total)
-                    ),
-                    ladder=ladder,
-                ),
-            )
-        reading = DocumentReading(
-            path=str(document_path),
-            page_count=total,
-            pages=tuple(pages),
-            ladder=ladder,
-        )
+            persist()
+        return persist()
     finally:
         document.close()
-
-    write_sidecar(sidecar, reading)
-    return reading
 
 
 def _read_one_page(

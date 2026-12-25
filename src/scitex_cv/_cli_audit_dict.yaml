@@ -4,3 +4,7 @@
 nouns:
   # `cv` = computer vision, the name under which `scitex` mounts this package.
   - cv
+intransitive_verbs:
+  # `intake run`: one pass of the intake. The object is the group, the folders
+  # come from the settings, as in `scitex-storage document-sorter run`.
+  - run

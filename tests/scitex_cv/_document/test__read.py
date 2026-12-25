@@ -8,7 +8,11 @@ end-to-end outside this suite — what is here is everything that can be
 tested truthfully without one, which is deliberately not the same claim.
 """
 
+import json
 import os
+import signal
+import socket
+from contextlib import suppress
 
 import pytest
 
@@ -122,6 +126,39 @@ class TestSidecarLifecycle:
         again = read_document(a_text_page, endpoint=NO_ENDPOINT)
         # Assert
         assert again.page_count == 1
+
+
+class TestResumingADocument:
+    @pytest.fixture
+    def three_pages(self, tmp_path):
+        """Page 1 failed before, the others have text of an earlier run."""
+        path = tmp_path / "three.pdf"
+        with pymupdf.open() as document:
+            for _ in range(3):
+                document.new_page().draw_rect((20, 20, 200, 200), fill=(0, 0, 0))
+            document.save(str(path))
+        pages = [{"index": i, "status": "text", "text": f"page {i}"} for i in range(3)]
+        pages[1] = {"index": 1, "status": "error", "detail": "HTTP Error 500"}
+        payload = {"sidecar_version": 1, "ladder_fingerprint": "", "pages": pages}
+        sidecar_path_for(path).write_text(json.dumps(payload))
+        yield path
+
+    def test_an_interrupted_reread_keeps_the_other_pages(self, three_pages):
+        # Arrange — an endpoint that accepts and never answers, and an alarm.
+        def ring(signum, frame):
+            raise KeyboardInterrupt
+
+        before = signal.signal(signal.SIGALRM, ring)
+        with socket.create_server(("127.0.0.1", 0)) as silent:
+            endpoint = f"http://127.0.0.1:{silent.getsockname()[1]}/none"
+            signal.setitimer(signal.ITIMER_REAL, 2)
+            # Act
+            with suppress(KeyboardInterrupt):
+                read_document(three_pages, endpoint=endpoint)
+        signal.signal(signal.SIGALRM, before)
+        # Assert
+        payload = json.loads(sidecar_path_for(three_pages).read_text())
+        assert [p["text"] for p in payload["pages"]] == ["page 0", None, "page 2"]
 
 
 class TestUnopenableDocument:
