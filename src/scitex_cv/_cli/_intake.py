@@ -68,7 +68,7 @@ def intake_show_example(as_json):
 
     \b
     Example:
-      $ scitex-cv intake show-example > ~/.scitex/cv/config.yaml
+      $ scitex-cv intake show-example >> ~/.scitex/cv/config.yaml
     """
     from .._intake._config import EXAMPLE
 
@@ -89,8 +89,9 @@ def intake_show_example(as_json):
 def intake_run(config_file, budget, limit, no_sync, no_publish, dry_run, as_json):
     """One run: fetch, stage, read, propose, publish.
 
-    Exits 2 when the OCR endpoint does not answer and 3 when a source or the
-    filing rules need attention. A source that is off is said, and is no error.
+    Exits 2 when the OCR endpoint does not answer or reads nothing, and 3 when
+    a source, the filing rules, the disk or the publish host need attention. A
+    source that is off for some hours is said, and is no error.
 
     \b
     Example:
@@ -130,12 +131,11 @@ def intake_sync(config_file, dry_run, yes, as_json):
     from dataclasses import asdict
 
     from .._intake._run import EXIT_SETUP, sync
-    from .._intake._sources import in_error
 
-    reports = sync(_load(config_file), _progress(as_json), dry_run=dry_run) or []
+    reports, wrong = sync(_load(config_file), _progress(as_json), dry_run=dry_run)
     if as_json:
         _echo_json([asdict(report) for report in reports])
-    sys.exit(EXIT_SETUP if in_error(reports) else 0)
+    sys.exit(EXIT_SETUP if wrong else 0)
 
 
 @intake.command("publish")
@@ -176,7 +176,8 @@ def intake_publish(config_file, everything, dry_run, yes, as_json):
 def intake_status(config_file, as_json):
     """Documents, documents without text, last success, state of the sources.
 
-    Exits 1 when no run succeeded within `max_age_hours` (24 by default).
+    Exits 1 when no run succeeded within `max_age_hours` (24 by default), or
+    when something needs a hand. Each reason is a line that begins PROBLEM.
 
     \b
     Example:

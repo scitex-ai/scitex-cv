@@ -23,6 +23,8 @@ _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _EVERY = re.compile(r"^[0-9]+(s|min|h|d)$")
 _UNIT = re.compile(r"^[\w@.:-]+$")
 
+_SOURCE_KEYS = ("name", "host", "path", "min_age_seconds", "max_off_hours")
+
 EXAMPLE = """\
 intake:
   root: ~/scans                       # raw/, staging/, published/ are made here
@@ -33,6 +35,7 @@ intake:
     - name: laptop
       host: user@laptop.example
       path: ~/Scans
+      max_off_hours: 72               # off for longer is a problem (default 24)
     - name: local                     # no host: a folder of this machine
       path: /mnt/scanner
   ocr:
@@ -62,6 +65,7 @@ class Source:
     path: str
     host: Optional[str] = None
     min_age_seconds: float = 30.0
+    max_off_hours: float = 24.0
 
 
 @dataclass(frozen=True)
@@ -169,7 +173,7 @@ def _sources(entries: Any) -> Tuple[Source, ...]:
         where = f"intake.sources[{position}]"
         if not isinstance(entry, dict):
             raise ConfigError(f"{where} must be a mapping with name and path")
-        _refuse_unknown(entry, ("name", "host", "path", "min_age_seconds"), where)
+        _refuse_unknown(entry, _SOURCE_KEYS, where)
         name = entry.get("name")
         if not isinstance(name, str) or not _NAME.match(name):
             raise ConfigError(f"{where}.name must be letters, digits, '.', '_', '-'")
@@ -182,6 +186,9 @@ def _sources(entries: Any) -> Tuple[Source, ...]:
                 path=_folder(entry.get("path"), f"{where}.path"),
                 host=_host(entry.get("host"), f"{where}.host"),
                 min_age_seconds=age and _positive(age, f"{where}.min_age_seconds"),
+                max_off_hours=_positive(
+                    entry.get("max_off_hours", 24), f"{where}.max_off_hours"
+                ),
             )
         )
     return tuple(found)

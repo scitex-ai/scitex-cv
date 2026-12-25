@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from scitex_cv._intake._files import read_jsonl
+from scitex_cv._intake._files import append_jsonl, read_jsonl, sha256_of
 from scitex_cv._intake._stage import stage
 
 
@@ -86,3 +86,46 @@ def test_dry_run_writes_nothing(config, make_pdf, said):
     counts = stage(config, said.append, dry_run=True)
     # Assert
     assert (counts["staged"], config.staging.exists()) == (1, False)
+
+
+def test_two_papers_whose_hashes_begin_alike_are_both_staged(config, make_pdf, said):
+    # Arrange -- the staged one has the same eight digits, and no others.
+    path = make_pdf(config.raw / "nas/a.pdf")
+    digest = sha256_of(path)
+    other = f"20200101-000000_{digest[:8]}.pdf"
+    make_pdf(config.staging / other, mark=70)
+    append_jsonl(
+        config.manifest, {"staged": other, "sha256": digest[:8] + "0" * 56, "pages": []}
+    )
+    # Act
+    counts = stage(config, said.append)
+    # Assert
+    assert (counts["staged"], len(list(config.staging.iterdir()))) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    "name, noted",
+    [(b"\x8f\x91.pdf", "\\x8f\\x91.pdf"), (b"a\nb.pdf", "a\nb.pdf")],
+    ids=["sjis", "newline"],
+)
+def test_any_name_a_file_system_allows_is_staged(config, make_pdf, said, name, noted):
+    # Arrange
+    path = make_pdf(config.raw / "nas/x.pdf")
+    path.rename(path.with_name(os.fsdecode(name)))
+    # Act
+    stage(config, said.append)
+    # Assert
+    assert [row["source_name"] for row in read_jsonl(config.manifest)] == [noted]
+
+
+def test_pages_are_counted_once_pymupdf_is_there(config, make_pdf, said):
+    # Arrange -- the row a run without the library wrote.
+    path = make_pdf(config.staging / "20200101-000000_00000000.pdf", pages=2)
+    row = {"staged": path.name, "sha256": sha256_of(path), "source_name": "a.pdf"}
+    missing = {"page_count": None, "pages": None, "observe_error": "ImportError: x"}
+    append_jsonl(config.manifest, {**row, **missing})
+    config.raw.mkdir()
+    # Act
+    stage(config, said.append)
+    # Assert
+    assert read_jsonl(config.manifest)[-1]["page_count"] == 2

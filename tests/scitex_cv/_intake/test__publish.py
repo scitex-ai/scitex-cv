@@ -1,12 +1,21 @@
 """Published folders, and sending them to a host that may be off."""
 
 import json
+import os
+import tarfile
+from contextlib import suppress
 
 import pytest
 
 from scitex_cv import sidecar_path_for
 from scitex_cv._intake._files import load_object
-from scitex_cv._intake._publish import PENDING, publish_all, to_plain_text
+from scitex_cv._intake._publish import (
+    PENDING,
+    _pack,
+    folder_for,
+    publish_all,
+    to_plain_text,
+)
 from scitex_cv._intake._stage import stage
 
 
@@ -94,8 +103,6 @@ def test_the_list_of_unsent_folders_is_on_disk(published, far_shell, said):
 
 def test_two_documents_of_one_name_and_second_are_both_kept(configure, make_pdf, said):
     # Arrange
-    import os
-
     config = configure()
     for source, mark in (("nas", 1), ("laptop", 9)):
         path = make_pdf(config.raw / source / "scan.pdf", mark=mark)
@@ -114,3 +121,188 @@ def test_plain_text_has_one_block_per_line():
     text = to_plain_text(markup)
     # Assert
     assert text == "a & b\nc"
+
+
+def _far_does(far_shell, line):
+    """Let the far host do ``line`` before what it is asked."""
+    with open(far_shell, "w") as handle:
+        handle.write(f'#!/bin/sh\n{line}\nexec sh -c "$2"\n')
+
+
+def test_text_that_was_published_is_not_replaced_by_nothing(published, said):
+    # Arrange -- a sidecar that lost the page.
+    config, document, far = published
+    publish_all(config, said.append)
+    page = {"index": 0, "status": "error", "detail": "not yet processed"}
+    sidecar_path_for(document).write_text(json.dumps({"pages": [page]}))
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert [
+        next(root.glob(f"*/{name}")).read_text()
+        for root in (config.published, far)
+        for name in ("page-001.txt", "text.txt")
+    ] == ["one\ntwo"] * 4
+
+
+def test_new_text_of_the_same_length_is_published(published, said):
+    # Arrange
+    config, document, far = published
+    _read_as(document, "aaaa")
+    publish_all(config, said.append)
+    _read_as(document, "bbbb")
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert next(far.glob("*/text.txt")).read_text() == "bbbb"
+
+
+@pytest.fixture
+def several(tmp_path, configure, far_shell, make_pdf, said):
+    """Three documents, in the order they are sent, and a few seconds a run."""
+    far = tmp_path / "far docs"
+    config = configure(
+        ssh=far_shell,
+        publish={"host": "user@far.example", "path": str(far), "seconds": 5},
+    )
+    for position, name in enumerate(("first", "second", "third")):
+        make_pdf(config.raw / f"{name}.pdf", mark=position + 1, age=9000 - position)
+    stage(config, said.append)
+    return config, far
+
+
+def _arrived(far):
+    return sorted(p.name.rsplit("_", 1)[-1] for p in far.glob("*") if p.is_dir())
+
+
+def test_a_folder_that_takes_too_long_does_not_hold_up_the_others(
+    several, far_shell, said
+):
+    # Arrange
+    config, far = several
+    _far_does(far_shell, 'case "$2" in *first*) sleep 15;; esac')
+    publish_all(config, said.append)
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert _arrived(far) == ["second", "third"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads everything")
+def test_a_folder_that_cannot_be_packed_does_not_hold_up_the_others(
+    several, tmp_path, said
+):
+    # Arrange -- built and sent once, and the host lost everything.
+    config, far = several
+    publish_all(config, said.append)
+    far.rename(tmp_path / "gone")
+    next(config.published.glob("*first/page-001.pdf")).chmod(0)
+    # Act
+    report = publish_all(config, said.append, everything=True)
+    # Assert
+    assert (_arrived(far), report["unsent"], report["problem"]) == (
+        ["second", "third"],
+        1,
+        "Permission denied",
+    )
+
+
+def test_a_full_disk_on_the_host_leaves_the_old_copy(published, far_shell, said):
+    # Arrange -- no file may grow there any more.
+    config, document, far = published
+    publish_all(config, said.append)
+    _read_as(document, "something new")
+    _far_does(far_shell, "ulimit -f 0")
+    # Act
+    report = publish_all(config, said.append)
+    # Assert
+    assert (report["unsent"], next(far.glob("*/text.txt")).read_text()) == (
+        1,
+        "one\ntwo",
+    )
+
+
+def test_a_file_somebody_put_into_the_folder_stays(published, said):
+    # Arrange
+    config, document, far = published
+    publish_all(config, said.append)
+    note = next(far.iterdir()) / "note.txt"
+    note.write_text("mine")
+    _read_as(document, "something new")
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert note.read_text() == "mine"
+
+
+def test_nothing_is_left_beside_the_folders_on_the_host(published, said):
+    # Arrange
+    config, _, far = published
+    # Act
+    publish_all(config, said.append)
+    # Assert
+    assert [p.name.endswith("_scan 1") for p in far.iterdir()] == [True]
+
+
+def test_the_file_that_marks_a_whole_folder_is_sent_last(published, tmp_path, said):
+    # Arrange
+    config, _, _ = published
+    publish_all(config, said.append)
+    folder = next(config.published.iterdir())
+    # Act
+    _pack(folder, tmp_path / "x.tar")
+    # Assert
+    with tarfile.open(tmp_path / "x.tar") as archive:
+        assert archive.getnames()[-1] == f"{folder.name}/meta.json"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes everywhere")
+def test_a_publish_path_that_cannot_be_written_is_a_problem(published, said):
+    # Arrange
+    config, _, far = published
+    far.mkdir(mode=0o500)
+    # Act
+    report = publish_all(config, said.append)
+    # Assert
+    assert (report["unsent"], "Permission denied" in report["problem"]) == (1, True)
+
+
+def test_what_is_never_published_is_said_with_the_reason(configure, said):
+    # Arrange
+    config = configure()
+    (config.raw / "nas").mkdir(parents=True)
+    (config.raw / "nas/photo.jpg").write_bytes(b"an image")
+    (config.raw / "nas/damaged.pdf").write_bytes(b"no PDF")
+    stage(config, said.append)
+    # Act
+    report = publish_all(config, said.append)
+    # Assert
+    assert sorted(report["never_published"].values()) == [
+        "an image, only PDFs are published",
+        "its pages cannot be counted, damaged or encrypted",
+    ]
+
+
+@pytest.mark.parametrize("taken", [False, True], ids=["free", "name taken"])
+def test_a_long_japanese_name_fits_the_file_system(tmp_path, taken):
+    # Arrange
+    record = {"source_name": "書" * 80 + ".pdf", "sha256": "a" * 64}
+    folder = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", record)
+    if taken:
+        folder.mkdir()
+        (folder / "meta.json").write_text(json.dumps({"sha256": "b" * 64}))
+    # Act
+    found = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", record)
+    with suppress(FileExistsError):
+        found.mkdir()
+    # Assert
+    assert (found.is_dir(), found == folder) == (True, not taken)
+
+
+def test_a_name_that_fitted_before_keeps_its_folder(tmp_path):
+    # Arrange -- 250 bytes, published by an earlier version.
+    record = {"source_name": "書" * 78 + ".pdf", "sha256": "a" * 64}
+    # Act
+    folder = folder_for(tmp_path, "20260105-120000_aaaaaaaa.pdf", record)
+    # Assert
+    assert folder.name == "20260105-120000_" + "書" * 78

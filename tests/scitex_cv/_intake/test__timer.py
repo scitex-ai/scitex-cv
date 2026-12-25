@@ -8,6 +8,8 @@ import pytest
 
 from scitex_cv._intake._timer import (
     MARKER,
+    UNIT,
+    _executable,
     _quote,
     install_timer,
     plan_timer,
@@ -48,20 +50,28 @@ def test_the_settings_reach_the_units(plan):
     assert all(line in text for line in expected)
 
 
+def _verify(*units) -> int:
+    words = ["systemd-analyze", "--user", "verify", *map(str, units)]
+    return subprocess.run(words, capture_output=True).returncode
+
+
 @pytest.mark.skipif(shutil.which("systemd-analyze") is None, reason="needs systemd")
-def test_systemd_accepts_the_units(plan):
-    # Arrange
+def test_systemd_accepts_the_units(tmp_path, configure):
+    # Arrange -- the program is one that exists, whatever is installed here.
+    plan = plan_timer(configure(timer={"every": "7min"}), tmp_path / "units")
     install_timer(plan, enable=False)
+    line = f"ExecStart={_quote(_executable())}"
+    service = plan.service.replace(line, 'ExecStart="/bin/true"')
+    (plan.folder / f"{UNIT}.service").write_text(service)
+    (tmp_path / "good.service").write_text("[Service]\nExecStart=/bin/true\n")
+    (tmp_path / "bad.service").write_text("[Service]\nExecStart=no/path\n")
+    control = [_verify(tmp_path / f"{name}.service") for name in ("good", "bad")]
+    if control[0] != 0 or control[1] == 0:
+        pytest.skip("systemd-analyze cannot tell good units from bad ones here")
     # Act
-    done = subprocess.run(
-        ["systemd-analyze", "--user", "verify", *map(str, plan.files)],
-        capture_output=True,
-        text=True,
-    )
+    code = _verify(*plan.files)
     # Assert
-    assert "scitex-cv-intake" not in done.stderr.replace(
-        "scitex-cv-intake.service: Command", ""
-    )
+    assert code == 0
 
 
 def test_a_foreign_unit_is_not_overwritten(plan):

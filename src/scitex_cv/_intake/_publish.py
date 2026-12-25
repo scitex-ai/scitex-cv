@@ -8,29 +8,41 @@
         text.txt        all pages, for searching
         meta.json       hashes, verdict and the status of each page
 
-A document without text is published as well. Leaving it out would make a failed
-OCR look like a document that was never scanned. Originals are never touched.
+A PDF without text is published as well. Leaving it out would make a failed OCR
+look like a document that was never scanned. Two kinds of documents have no
+folder, and every run and ``intake status`` say how many: images, which have no
+pages to split, and PDFs whose pages cannot be counted, damaged or encrypted.
+
+Text that was published is never replaced by nothing. Originals are never
+touched.
 """
 
 from __future__ import annotations
 
 import html
+import os
 import re
+import shlex
 import subprocess
+import tarfile
+import tempfile
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .._document._read import _import_pymupdf
 from ._bands import band_pages
 from ._config import IntakeConfig
-from ._files import last_by_staged, load_object, write_json
-from ._sources import quote_remote, ssh_problem
+from ._files import cut_bytes, last_by_staged, load_object, write_atomic, write_json
+from ._sources import SourceProblem, quote_remote, ssh_problem
 from ._worker import document_pages
 
 PENDING = "publish-pending.json"
-#: Sent and ticked off together, so a large backlog shrinks with every run.
-BATCH = 20
+META = "meta.json"
+#: Folders that may fail in one run before the host is left alone until the next.
+MAX_FAILURES = 3
+#: What a file name may have on the usual file systems.
+NAME_BYTES = 255
 
 _TAG = re.compile(r"<[^>]+>")
 _BREAK = re.compile(r"</(?:p|h[1-6]|div|li|tr)>|<br\s*/?>", re.I)
@@ -73,11 +85,13 @@ def folder_for(root: Path, staged: str, record: Dict[str, Any]) -> Path:
     """Scan time for the order, the scanner's own name for recognition."""
     stem = Path(record.get("source_name") or staged).stem
     stem = _UNSAFE.sub("_", stem).strip(" .")[:80] or "untitled"
-    folder = root / f"{staged.split('_', 1)[0]}_{stem}"
+    name = cut_bytes(f"{staged.split('_', 1)[0]}_{stem}", NAME_BYTES)
+    folder = root / name
     taken_by = (load_object(folder / "meta.json") or {}).get("sha256")
     if taken_by and taken_by != record.get("sha256"):
         # Two sources, one second, one name: both are kept.
-        folder = root / f"{folder.name}_{str(record.get('sha256'))[:8]}"
+        digest8 = str(record.get("sha256"))[:8]
+        folder = root / f"{cut_bytes(name, NAME_BYTES - 9)}_{digest8}"
     return folder
 
 
@@ -88,8 +102,35 @@ def _split_pages(path: Path, folder: Path, count: int) -> int:
         for index in range(count):
             with pymupdf.open() as single:
                 single.insert_pdf(document, from_page=index, to_page=index)
-                single.save(str(folder / f"page-{index + 1:03d}.pdf"))
+                target = folder / f"page-{index + 1:03d}.pdf"
+                temporary = target.with_name(target.name + ".partial")
+                single.save(str(temporary))
+                os.replace(temporary, target)
     return count
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def _keep_old_text(folder: Path, before, pages, plain) -> None:
+    """Take a page over from the published folder when the reading lost it."""
+    old_pages = before.get("pages")
+    for old in old_pages if isinstance(old_pages, list) else []:
+        i = int(old.get("page") or 0) - 1
+        if not 0 <= i < len(pages) or plain[i] or not old.get("chars"):
+            continue
+        text = _read_text(folder / f"page-{i + 1:03d}.txt")
+        if text:
+            plain[i] = text
+            pages[i] = {
+                "text": "",  # its markup is on disk already
+                "status": old.get("status") or "text",
+                "source": old.get("text_source") or "none",
+            }
 
 
 def build(
@@ -103,6 +144,9 @@ def build(
     folder = folder_for(root, path.name, record)
     pages = page_readings(path, count)
     plain = [to_plain_text(page["text"]) for page in pages]
+    before = load_object(folder / META) or {}
+    if before.get("sha256") == record.get("sha256"):
+        _keep_old_text(folder, before, pages, plain)
     # Blank backs keep their file, so page-005 stays sheet 5, and stay out of
     # the searchable text.
     blanks = [i + 1 for i, page in enumerate(pages) if page["status"] == "blank"]
@@ -130,66 +174,127 @@ def build(
             for i, page in enumerate(pages)
         ],
     }
-    before = load_object(folder / "meta.json") or {}
-    if {**before, "page_pdfs_written": count} == meta:
+    # The words themselves are compared, not only how many there are.
+    body = "\n\n".join(text for i, text in enumerate(plain) if i + 1 not in blanks)
+    same = {**before, "page_pdfs_written": count} == meta
+    if same and _read_text(folder / "text.txt") == body:
         return ""
     folder.mkdir(parents=True, exist_ok=True)
     for i, page in enumerate(pages):
         name = folder / f"page-{i + 1:03d}.txt"
-        name.write_text(plain[i], encoding="utf-8")
+        write_atomic(name, plain[i])
         if page["text"] and page["text"] != plain[i]:
-            name.with_suffix(".html").write_text(page["text"], encoding="utf-8")
-    body = [text for i, text in enumerate(plain) if i + 1 not in blanks]
-    (folder / "text.txt").write_text("\n\n".join(body), encoding="utf-8")
+            write_atomic(name.with_suffix(".html"), page["text"])
+    write_atomic(folder / "text.txt", body)
     meta["page_pdfs_written"] = _split_pages(path, folder, count)
-    write_json(folder / "meta.json", meta)  # last: it says the folder is whole
+    write_json(folder / META, meta)  # last: it says the folder is whole
     return folder.name
 
 
-def _send(config: IntakeConfig, names: List[str], seconds: float) -> None:
-    """Copy folders to the publish host with tar over ssh."""
-    where = quote_remote(config.publish_path or "")
-    far = subprocess.Popen(
-        [*config.ssh, config.publish_host, f"mkdir -p {where} && tar xf - -C {where}"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
+def _pack(folder: Path, spool: Path) -> None:
+    """One folder as a tar file, readable by its owner only, ``meta.json`` last.
+
+    Packed before anything is sent, so a file that cannot be read here never
+    leaves half a folder there.
+    """
+
+    def private(member: tarfile.TarInfo) -> tarfile.TarInfo:
+        member.mode = 0o700 if member.isdir() else 0o600
+        return member
+
+    files = sorted(
+        path
+        for path in folder.iterdir()
+        if path.is_file() and path.name != META and path.suffix != ".partial"
     )
-    near = subprocess.Popen(
-        ["tar", "cf", "-", "-C", str(config.published), "--", *names],
-        stdout=far.stdin,
-        stderr=subprocess.DEVNULL,
+    with tarfile.open(spool, "w", format=tarfile.GNU_FORMAT) as archive:
+        archive.add(folder, arcname=folder.name, recursive=False, filter=private)
+        for path in [*files, folder / META]:
+            archive.add(path, arcname=f"{folder.name}/{path.name}", filter=private)
+
+
+def _receive(where: str, name: str) -> str:
+    """The far command: unpack beside the old folder, then move file by file.
+
+    A full disk or a line that drops costs the new copy and not the old one.
+    ``meta.json`` goes last here as well, so it marks a whole folder. A file
+    somebody else put into the folder stays.
+    """
+    where, name = quote_remote(where), shlex.quote(name)
+    new = "./.scitex-cv-incoming"
+    return (
+        f"umask 077 && mkdir -p {where} && cd {where} && {{ "
+        f"rm -rf {new}; mkdir {new} && tar xf - -C {new} && test -f {new}/{name}/{META} "
+        f"&& mkdir -p ./{name} && chmod 700 ./{name} && "
+        f"for f in {new}/{name}/*; do "
+        f'case "$f" in */{META}) ;; *) mv -f "$f" ./{name}/ || exit 1;; esac; done '
+        f"&& mv -f {new}/{name}/{META} ./{name}/; "
+        f"code=$?; rm -rf {new}; exit $code; }}"
     )
-    far.stdin.close()
-    far.stdin = None  # tar owns the pipe now, communicate() must not touch it
+
+
+def _send(config: IntakeConfig, name: str, seconds: float) -> None:
+    """Copy one folder to the publish host with tar over ssh."""
+    spool = config.state / "outgoing.tar"
+    command = _receive(config.publish_path or "", name)
     try:
-        _, errors = far.communicate(timeout=seconds)
-        near.wait(timeout=30)
-    except subprocess.TimeoutExpired as exc:
-        raise ConnectionError(f"not finished within {seconds:.0f} s") from exc
+        _pack(config.published / name, spool)
+        with open(spool, "rb") as packed, tempfile.TemporaryFile() as errors:
+            code = subprocess.run(
+                [*config.ssh, config.publish_host, command],
+                stdin=packed,
+                stdout=subprocess.DEVNULL,
+                stderr=errors,
+                timeout=seconds,
+            ).returncode
+            errors.seek(0)
+            if code:
+                raise ssh_problem(code, errors.read().decode(errors="replace"))
     finally:
-        for process in (near, far):
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-    if far.returncode:
-        problem = ssh_problem(far.returncode, errors.decode(errors="replace"))
-        raise ConnectionError(str(problem))
-    if near.returncode:
-        raise OSError(f"tar exited {near.returncode} while packing")
+        spool.unlink(missing_ok=True)
 
 
-def _push(config: IntakeConfig, pending: List[str]) -> List[str]:
-    """Send what is pending, batch by batch. Returns the rest."""
+def _push(config: IntakeConfig, pending: List[str]) -> Tuple[List[str], Optional[str]]:
+    """Send folder by folder. Returns the rest and what went wrong.
+
+    Each one is ticked off when it is there. One that fails goes to the back,
+    so it cannot keep the others waiting.
+    """
+    problem = None
+    failures = 0
     stop = time.monotonic() + config.publish_seconds
-    while pending:
+    for turn in range(len(pending)):
         remaining = stop - time.monotonic()
-        if remaining <= 0:
+        if remaining <= 0 or failures >= MAX_FAILURES:
             break
-        _send(config, pending[:BATCH], remaining)
-        pending = pending[BATCH:]
+        try:
+            _send(config, pending[0], remaining)
+        except subprocess.TimeoutExpired:
+            if turn:  # it had the rest of the time only, and is first next time
+                break
+            problem = f"one folder takes longer than {config.publish_seconds:.0f} s"
+            failures = MAX_FAILURES
+            pending = pending[1:] + pending[:1]
+        except (SourceProblem, OSError) as exc:
+            # Without the path before the last colon, it names the paper.
+            problem = getattr(exc, "strerror", None) or str(exc).rsplit(": ", 1)[-1]
+            if getattr(exc, "state", "") == "off":
+                break
+            failures += 1
+            pending = pending[1:] + pending[:1]
+        else:
+            pending = pending[1:]
         write_json(config.state / PENDING, {"folders": pending})
-    return pending
+    return pending, problem
+
+
+def _why_never(path: Path, record: Dict[str, Any]) -> Optional[str]:
+    """Why this document gets no folder, or None when it gets one."""
+    if path.suffix.lower() != ".pdf":
+        return "an image, only PDFs are published"
+    if not record.get("page_count"):
+        return "its pages cannot be counted, damaged or encrypted"
+    return None
 
 
 def publish_all(
@@ -202,35 +307,46 @@ def publish_all(
     proposals = last_by_staged(config.proposals)
     pending = (load_object(config.state / PENDING) or {}).get("folders") or []
     report = {"built": 0, "failed": 0, "unsent": 0, "problem": None}
+    never: Dict[str, str] = {}
     for staged, record in last_by_staged(config.manifest).items():
         path = config.staging / staged
-        if path.suffix.lower() != ".pdf" or not path.exists():
+        if not path.exists():
+            continue
+        why = _why_never(path, record)
+        if why:
+            never[staged] = why
             continue
         try:
             name = build(path, record, proposals.get(staged, {}), config.published)
         except Exception as exc:  # one damaged PDF does not stop the others
             report["failed"] += 1
             say(f"  {staged}: not published, {type(exc).__name__}")
+            if getattr(exc, "errno", None):  # the disk or a permission, not the paper
+                report["problem"] = f"folders not written: {exc.strerror}"
             continue
         if name:
             report["built"] += 1
             pending.append(name)
     if everything and config.published.is_dir():
-        pending = [entry.name for entry in config.published.iterdir() if entry.is_dir()]
-    pending = sorted({n for n in pending if (config.published / n).is_dir()})
+        pending = [entry.name for entry in sorted(config.published.iterdir())]
+    # In order and once each: what failed last time stays behind the others.
+    pending = [
+        name
+        for name in dict.fromkeys(str(name) for name in pending)
+        if (config.published / name / META).is_file()
+    ]
     if config.publish_host:
         write_json(config.state / PENDING, {"folders": pending})
-        try:
-            pending = _push(config, pending)
-        except OSError as exc:  # ConnectionError is one
-            report["problem"] = str(exc)
-            pending = (load_object(config.state / PENDING) or {}).get("folders") or []
+        pending, problem = _push(config, pending)
+        report["problem"] = problem or report["problem"]
         report["unsent"] = len(pending)
     text = "publish: " + " ".join(f"{k}={report[k]}" for k in ("built", "failed"))
     if config.publish_host:
         text += f" unsent={report['unsent']}"
     say(text + (f" -- {report['problem']}" if report["problem"] else ""))
-    return report
+    for why in sorted(set(never.values())):
+        say(f"  {list(never.values()).count(why)} never published: {why}")
+    return {**report, "never_published": never}
 
 
 # EOF

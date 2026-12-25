@@ -1,10 +1,13 @@
 """Whole runs: real folders, real PDFs, a real HTTP server."""
 
 import fcntl
+import os
 import re
-from contextlib import suppress
+
+import pytest
 
 from scitex_cv._intake._run import LOCK, read_state, run, sync
+from scitex_cv._intake._status import status
 
 from .conftest import closed_port
 
@@ -26,7 +29,7 @@ def test_a_source_that_is_off_does_not_fail_the_run(tmp_path, configure, said):
     # Arrange
     sources = [
         {"name": "gone", "path": str(tmp_path / "not mounted")},
-        {"name": "local", "path": str(tmp_path / "inbox")},
+        {"name": "local", "path": str(tmp_path / "inbox"), "min_age_seconds": 0},
     ]
     config = configure(sources=sources)
     # Act
@@ -61,7 +64,7 @@ def test_a_source_in_error_is_no_success_and_the_rest_is_done(
     # Arrange
     sources = [
         {"name": "far", "host": "user@far.example", "path": str(tmp_path / "wrong")},
-        {"name": "local", "path": str(tmp_path / "inbox")},
+        {"name": "local", "path": str(tmp_path / "inbox"), "min_age_seconds": 0},
     ]
     config = configure(ssh=far_shell, sources=sources)
     make_pdf(tmp_path / "inbox/scan.pdf")
@@ -89,10 +92,132 @@ def test_a_run_that_dies_leaves_its_reason(tmp_path, configure, said):
     config.root.mkdir()
     config.staging.write_text("x")
     # Act
-    with suppress(FileExistsError):
-        run(config, said.append)
+    code = run(config, said.append)
     # Assert
-    assert read_state(config)["last_error"].startswith("FileExistsError")
+    assert (code, read_state(config)["last_error"][:15]) == (3, "FileExistsError")
+
+
+def test_a_full_disk_ends_the_run_with_a_word_and_no_traceback(
+    configure, small_disk, said
+):
+    # Arrange
+    config = configure()
+    # Act
+    with small_disk(0):
+        code = run(config, said.append)
+    # Assert
+    assert (code, said[0].startswith("ERROR: the run stopped, OSError")) == (3, True)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads everything")
+def test_a_file_that_cannot_be_staged_is_no_success(configure, make_pdf, said):
+    # Arrange
+    config = configure()
+    make_pdf(config.raw / "local/a.pdf").chmod(0)
+    # Act
+    code = run(config, said.append)
+    # Assert
+    assert (code, status(config)["problems"][0]) == (
+        3,
+        "1 file(s) could not be staged",
+    )
+
+
+def test_a_run_in_which_every_reading_fails_is_no_success(
+    tmp_path, configure, make_pdf, ocr, said
+):
+    # Arrange
+    config = configure()
+    ocr.code = 500
+    for mark in (1, 2):
+        make_pdf(tmp_path / f"inbox/{mark}.pdf", mark=mark)
+    # Act
+    code = run(config, said.append)
+    # Assert
+    assert (code, status(config)["healthy"]) == (2, False)
+
+
+@pytest.fixture
+def refusing(tmp_path, configure, far_shell, make_pdf):
+    """A publish host that answers and has no such place."""
+    (tmp_path / "file").write_text("no folder")
+    where = {"host": "user@far.example", "path": str(tmp_path / "file/docs")}
+    config = configure(ssh=far_shell, publish=where)
+    make_pdf(tmp_path / "inbox/scan.pdf")
+    return config
+
+
+def test_publishing_that_fails_once_is_said_and_no_error(refusing, said):
+    # Arrange
+    config = refusing
+    # Act
+    code = run(config, said.append)
+    # Assert
+    assert (code, status(config)["healthy"], status(config)["unsent"]) == (0, True, 1)
+
+
+def test_publishing_that_fails_three_times_in_a_row_is_an_error(refusing, said):
+    # Arrange
+    config = refusing
+    # Act
+    codes = [run(config, said.append) for _ in range(3)]
+    # Assert
+    assert (codes, status(config)["healthy"]) == ([0, 0, 3], False)
+
+
+def test_publishing_that_works_again_is_healthy_again(refusing, tmp_path, said):
+    # Arrange
+    config = refusing
+    for _ in range(3):
+        run(config, said.append)
+    (tmp_path / "file").unlink()
+    # Act
+    code = run(config, said.append)
+    # Assert
+    assert (code, status(config)["healthy"]) == (0, True)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads everything")
+def test_a_file_that_never_arrives_is_an_error_after_some_runs(
+    tmp_path, configure, make_pdf, said
+):
+    # Arrange -- one of two is refused by the source each time.
+    config = configure()
+    make_pdf(tmp_path / "inbox/a.pdf").chmod(0)
+    make_pdf(tmp_path / "inbox/b.pdf", mark=2)
+    # Act
+    codes = [run(config, said.append) for _ in range(3)]
+    # Assert
+    assert codes[-1] == 3
+
+
+@pytest.fixture
+def group_writes():
+    """A umask that lets others read, as many machines have it."""
+    before = os.umask(0o002)
+    yield
+    os.umask(before)
+
+
+def test_nobody_else_can_open_the_papers(
+    tmp_path, configure, far_shell, make_pdf, group_writes, said
+):
+    # Arrange -- the root of an earlier version is open to the group.
+    far = tmp_path / "far docs"
+    config = configure(
+        ssh=far_shell, publish={"host": "user@far.example", "path": str(far)}
+    )
+    config.root.mkdir()
+    make_pdf(tmp_path / "inbox/scan.pdf").chmod(0o666)
+    # Act
+    run(config, said.append)
+    # Assert
+    assert [
+        str(path)
+        for root in (config.root, far)
+        for path in (root, *root.rglob("*"))
+        if path.stat().st_mode & 0o077
+    ] == []
 
 
 def test_a_second_run_at_the_same_time_does_nothing(configure, said):

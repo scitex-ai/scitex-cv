@@ -11,7 +11,8 @@ tags: [scitex-cv-document-intake]
 
 ```bash
 pip install 'scitex-cv[intake]'
-scitex-cv intake show-example > ~/.scitex/cv/config.yaml   # edit it
+mkdir -p ~/.scitex/cv
+scitex-cv intake show-example >> ~/.scitex/cv/config.yaml  # at the end, edit it
 scitex-cv intake sync --dry-run
 scitex-cv intake run
 scitex-cv intake install-timer          # prints the units
@@ -19,7 +20,11 @@ scitex-cv intake install-timer --yes    # writes them, starts the timer
 ```
 
 Needs a Surya llama-server for the OCR, and for a source with `host`: a key for
-ssh, GNU `find` and `tar` there, a POSIX login shell.
+ssh, GNU `find` and `tar` there, a POSIX login shell. `root` must be on a file
+system with Unix permissions.
+
+A user timer stops when its user logs out, and does not start after a reboot,
+unless lingering is on: `loginctl enable-linger`, once per machine.
 
 ## Files under `root`
 
@@ -36,18 +41,44 @@ ssh, GNU `find` and `tar` there, a POSIX login shell.
 
 ## What to rely on
 
-- Sources are only read. Nothing is deleted there, nor in `raw/`.
-- A source that is off is said and does not fail the run. One that answers with
-  a wrong folder or login does (exit 3), after everything else is done.
-- Files younger than `min_age_seconds` (30) wait for the next run.
-- A document that fails is reported, the next one is taken.
+- Sources are only read. Nothing is deleted there, nor in `raw/`: when a name is
+  used again, the first scan becomes `<name>.kept-<hash8>.pdf`.
+- Files are 0600 and folders 0700, also on the publish host. `root` itself is
+  closed to other users by the first run.
+- A file is fetched when an earlier run saw it with the same size and time, at
+  least `min_age_seconds` (30) ago. So a new scan waits for the second run. 0
+  takes files at first sight, for a source that only holds finished ones.
+- A source that is off is said and does not fail the run for `max_off_hours`
+  (24, per source). After that it does, because a mistyped host looks the same.
+  One that answers with a wrong folder or login fails the run at once (exit 3),
+  after everything else is done.
+- A document that fails is reported, the next one is taken. One whose turn
+  brought nothing waits behind all others, and a page that hangs is read last.
+- A run in which readings fail sends a plain test page to the OCR server. Only
+  when that fails too is the server to blame, and not the paper.
+- Text that was published is never replaced by nothing.
+- Never published, and counted by `intake status`: images (JPG, PNG, TIFF are
+  read, and have no pages to split), and PDFs whose pages cannot be counted
+  because they are damaged or encrypted.
 - Every page and band is on disk before the next, so an interrupt costs little.
 - Proposals move nothing. Without `filing_rules` there are none.
-- What could not be sent to the publish host is sent by a later run.
+- What could not be sent to the publish host is sent by a later run, folder by
+  folder. A file you put into a folder there stays.
+- Every run hashes all of `raw/`, so its cost grows with the archive. Move old scans out of `raw/` when that hurts.
+  `staging/` keeps them.
 
-`intake run` exits 0, 2 (OCR endpoint does not answer) or 3. `intake status`
-exits 1 when no run succeeded within `max_age_hours`. Let something you look at
-call it: a timer that stopped cannot report itself.
+`intake run` exits 0, 2 (the OCR endpoint does not answer, or reads nothing) or
+3 (a hand is needed, or the run stopped). `intake status` exits 1 with a line
+`PROBLEM: ...` for each reason:
+
+- no run succeeded within `max_age_hours`
+- files could not be staged, or the run stopped
+- the OCR server answers and reads nothing, or no document could be worked on
+- publishing failed in three runs in a row
+- a source is away for more than `max_off_hours`
+- files of a source could not be fetched in three runs in a row
+
+Let something you look at call it: a timer that stopped cannot report itself.
 
 ## Filing rules
 

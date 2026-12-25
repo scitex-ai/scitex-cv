@@ -169,6 +169,37 @@ def classify(
     return _decided(rule, evidence, dateless=bool(rule.get("dateless")))
 
 
+def _is_words(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(word, str) for word in value)
+
+
+def load_rules(path: Path) -> Dict[str, Any]:
+    """Read the rules and check them. A rule that cannot work is refused here,
+    where it is one message, and not once per document."""
+    rules = import_yaml().safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(rules, dict):
+        raise ValueError("the file must be a mapping with `sensitive` and `rules`")
+    for section in ("sensitive", "rules"):
+        entries = rules.get(section) or []
+        if not isinstance(entries, list):
+            raise ValueError(f"{section} must be a list")
+        for position, rule in enumerate(entries):
+            where = f"{section}[{position}]"
+            if not isinstance(rule, dict):
+                raise ValueError(f"{where} must be a mapping")
+            for key in ("name", "dest"):
+                if not isinstance(rule.get(key), str) or not rule[key]:
+                    raise ValueError(f"{where} has no {key}")
+            for key in ("any", "all"):
+                if rule.get(key) is not None and not _is_words(rule[key]):
+                    raise ValueError(f"{where}.{key} must be a list of texts")
+            box = rule.get("geometry")
+            for key in ("long_edge_pt", "short_edge_pt") if box else ():
+                if not isinstance(box, dict) or len(box.get(key) or ()) != 2:
+                    raise ValueError(f"{where}.geometry needs {key}: [from, to]")
+    return rules
+
+
 def propose(
     path: Path, record: Dict[str, Any], rules: Dict[str, Any], today: str
 ) -> Dict[str, Any]:
@@ -213,9 +244,8 @@ def propose_all(config: IntakeConfig, say: Callable[[str], None]) -> Dict[str, i
     """Rewrite ``proposals.jsonl``. Returns the number of each verdict."""
     if config.filing_rules is None:
         return {}
-    rules = (
-        import_yaml().safe_load(config.filing_rules.read_text(encoding="utf-8")) or {}
-    )
+    rules = load_rules(config.filing_rules)
+    before = last_by_staged(config.proposals)
     today = time.strftime("%Y%m%d")
     counts: Dict[str, int] = {}
     lines = []
@@ -227,7 +257,9 @@ def propose_all(config: IntakeConfig, say: Callable[[str], None]) -> Dict[str, i
             proposal = propose(path, record, rules, today)
         except (KeyError, TypeError, ValueError, OSError) as exc:
             counts["failed"] = counts.get("failed", 0) + 1
-            say(f"  {staged}: no proposal, {type(exc).__name__}: {exc}")
+            say(f"  {staged}: no new proposal, {type(exc).__name__}: {exc}")
+            if staged in before:  # the last one it had is better than none
+                lines.append(json.dumps(before[staged], ensure_ascii=False) + "\n")
             continue
         counts[proposal["verdict"]] = counts.get(proposal["verdict"], 0) + 1
         lines.append(json.dumps(proposal, ensure_ascii=False) + "\n")

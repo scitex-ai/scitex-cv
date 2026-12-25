@@ -22,6 +22,32 @@ def staged_documents(staging: Path) -> List[Path]:
     return sorted(p for p in staging.glob("*") if is_document(p))
 
 
+def printable_name(name: str) -> str:
+    """``name`` with bytes that are no UTF-8 written out, as in ``\\x8f.pdf``.
+
+    A file system allows any bytes. Python carries them as lone surrogates,
+    which no JSON file and no terminal takes.
+    """
+    return os.fsencode(name).decode("utf-8", "backslashreplace")
+
+
+def cut_bytes(text: str, limit: int) -> str:
+    """The beginning of ``text`` that fits ``limit`` bytes of UTF-8. File
+    systems count bytes, and a kanji is three of them."""
+    data = os.fsencode(text)
+    if len(data) <= limit:
+        return text
+    return data[:limit].decode("utf-8", "ignore")
+
+
+def tar_reason(stderr: str) -> str:
+    """What went wrong according to tar, without the file name it is about."""
+    for line in stderr.splitlines():
+        if line.startswith("tar:"):
+            return line.rsplit(": ", 1)[-1].strip()
+    return ""
+
+
 def sha256_of(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -37,11 +63,15 @@ def write_atomic(path: Path, text: str) -> None:
     and that single file stopped the whole intake.
     """
     temporary = path.with_name(path.name + ".partial")
-    with open(temporary, "w", encoding="utf-8") as handle:
-        handle.write(text)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def write_json(path: Path, payload: Any) -> None:

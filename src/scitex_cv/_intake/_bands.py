@@ -144,8 +144,8 @@ def read_document_bands(
     """Read the listed pages at one depth and record each in the sidecar.
 
     ``is_alive`` tells a page the endpoint cannot digest from an endpoint that
-    is down. Only the first is counted against the page. The second raises
-    ``ConnectionError``, or three runs during an outage would retire the page.
+    is down or fails everything. Only the first is counted against the page. The
+    second raises ``ConnectionError``, or three runs would retire the page.
     """
     pymupdf = _import_pymupdf()
     sidecar = band_sidecar_for(path)
@@ -157,7 +157,9 @@ def read_document_bands(
         write_json(sidecar, payload)
 
     with pymupdf.open(str(path)) as document:
-        for index in indexes:
+        # A page nobody looked at yet goes first, or one that never finishes
+        # within a run would keep the pages after it waiting for ever.
+        for index in sorted(indexes, key=lambda i: (str(i) in pages, i)):
             before = pages.get(str(index))
             if is_settled(before, bands):
                 continue
@@ -196,6 +198,9 @@ def read_document_bands(
                 }
                 record(index, entry)
                 break  # the next run tries again, up to the limit
+            except BaseException:  # the time slice is over
+                persist(list(done))
+                raise
             record(index, {**entry, "band_count": bands, "error_attempts": 0})
     return pages
 

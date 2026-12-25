@@ -1,12 +1,18 @@
 """Rules, dates and verdicts on real sidecars."""
 
 import json
+from contextlib import suppress
 
 import pytest
 
 from scitex_cv import sidecar_path_for
 from scitex_cv._intake._files import append_jsonl, read_jsonl
-from scitex_cv._intake._propose import classify, find_date, propose_all
+from scitex_cv._intake._propose import (
+    classify,
+    find_date,
+    load_rules,
+    propose_all,
+)
 
 RULES = {
     "sensitive": [{"name": "insurance", "dest": "private", "any": ["Insurance"]}],
@@ -101,3 +107,37 @@ def test_without_rules_there_are_no_proposals(configure, said):
     counts = propose_all(config, said.append)
     # Assert
     assert (counts, config.proposals.exists()) == ({}, False)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"name": "invoice", "any": ["Invoice"]},
+        {"name": "invoice", "dest": "x", "any": "Invoice"},
+        {"name": "card", "dest": "x", "geometry": {"long_edge_pt": [1, 2]}},
+    ],
+    ids=["no dest", "text for a list", "half a geometry"],
+)
+def test_a_rule_that_cannot_work_is_refused_before_the_documents(tmp_path, rule):
+    # Arrange
+    path = tmp_path / "rules.yaml"
+    path.write_text(json.dumps({"rules": [rule]}))
+    # Act
+    expected = pytest.raises(ValueError, match=r"rules\[0\]")
+    # Assert
+    with expected:
+        load_rules(path)
+
+
+def test_broken_rules_leave_the_old_proposals(config, make_pdf, said):
+    # Arrange
+    page = {"index": 0, "status": "text", "text": "<p>Invoice</p> 2026-01-05"}
+    whole = json.dumps({"pages": [page]}).encode()
+    _document(config, make_pdf, "b.pdf", whole)
+    propose_all(config, said.append)
+    config.filing_rules.write_text(json.dumps({"rules": [{"name": "x"}]}))
+    # Act
+    with suppress(ValueError):
+        propose_all(config, said.append)
+    # Assert
+    assert [r["verdict"] for r in read_jsonl(config.proposals)] == ["classified"]

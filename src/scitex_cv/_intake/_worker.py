@@ -26,9 +26,15 @@ from ._bands import (
     read_document_bands,
 )
 from ._config import IntakeConfig
-from ._files import last_by_staged, load_object, staged_documents
+from ._files import last_by_staged, load_object, staged_documents, write_json
 
 OCR, BANDS = "ocr", "bands"
+
+#: Under ``.intake/``: documents whose last turn brought nothing, and when.
+STALLED = "stalled.json"
+
+#: How long the plain test page may take before the OCR server counts as stuck.
+CONTROL_SECONDS = 60
 
 #: A page with one of these needs no further reading. ``error`` is left out: it
 #: is also how an interrupted reading marks the pages it did not reach.
@@ -53,6 +59,9 @@ class QueueReport:
     advanced: int = 0
     failed: Dict[str, str] = field(default_factory=dict)
     endpoint_down: bool = False
+    stuck: List[str] = field(default_factory=list)
+    server_fails: bool = False
+    install_fault: Optional[str] = None
 
 
 def document_pages(path: Path) -> Optional[List[Dict[str, Any]]]:
@@ -86,18 +95,34 @@ def _last_worked(path: Path) -> float:
     return newest
 
 
+def _progress(path: Path) -> Tuple[Any, ...]:
+    """What is settled so far. The same before and after means nothing moved."""
+    pages = document_pages(path) or []
+    settled = [page.get("index") for page in pages if page.get("status") in SETTLED]
+    bands = [
+        (index, page.get("band_count"), len(page.get("bands") or []))
+        for index, page in band_pages(path).items()
+        if page.get("bands") or page.get("status") == "text"
+    ]
+    return settled, sorted(bands, key=str)
+
+
 def queue(config: IntakeConfig) -> List[Tuple[Path, str]]:
     """Pending documents: unread ones before band retries, longest wait first.
+    One whose last turn brought nothing waits behind all others.
 
     Among documents never worked on, the shortest first, so a thick stack does
     not hold up a hundred single sheets. An unknown length counts as long.
     """
     manifest = last_by_staged(config.manifest)
+    stalled = load_object(config.state / STALLED) or {}
 
     def order(item: Tuple[Path, str]):
         path, kind = item
         pages = manifest.get(path.name, {}).get("page_count") or 1 << 20
-        return (kind != OCR, _last_worked(path), pages, path.name)
+        waits = path.name in stalled
+        worked = max(_last_worked(path), stalled.get(path.name) or 0.0)
+        return (waits, kind != OCR, worked, pages, path.name)
 
     pending = [(path, work_for(path)) for path in staged_documents(config.staging)]
     return sorted([(path, kind) for path, kind in pending if kind], key=order)
@@ -112,6 +137,34 @@ def endpoint_answers(endpoint: str, timeout: float = 5.0) -> bool:
     except OSError:
         return False
     return True
+
+
+def endpoint_reads(endpoint: str) -> bool:
+    """Whether the server answers a plain page of ours.
+
+    The control for a run in which nothing worked: it tells a server that
+    fails everything from the one paper it cannot digest.
+    """
+    import cv2
+    import numpy as np
+
+    from .._ocr_surya import ocr_surya
+
+    page = np.full((400, 300, 3), 255, dtype=np.uint8)
+    cv2.putText(page, "Test page", (40, 200), cv2.FONT_HERSHEY_SIMPLEX, 1, 0, 2)
+    try:
+        ocr_surya(page, endpoint=endpoint, ladder=(), timeout=CONTROL_SECONDS)
+    except ConnectionError:
+        return False
+    return True
+
+
+def _is_install_fault(exc: Exception) -> bool:
+    """A missing library, a full disk, no permission. Not a damaged document,
+    for which ``read_document`` raises an ``OSError`` without a number."""
+    if isinstance(exc, ConnectionError):
+        return False
+    return isinstance(exc, ImportError) or bool(getattr(exc, "errno", None))
 
 
 @contextmanager
@@ -149,7 +202,7 @@ def _read_bands(path: Path, endpoint: str) -> None:
         if not unread:
             return
         seen = read_document_bands(
-            path, endpoint, unread, bands, lambda: endpoint_answers(endpoint)
+            path, endpoint, unread, bands, lambda: endpoint_reads(endpoint)
         )
         entries = {index: seen.get(str(index), {}) for index in unread}
         if any(
@@ -178,6 +231,9 @@ def work_queue(
     report = QueueReport(
         staged=len(staged_documents(config.staging)), pending=len(pending)
     )
+    known = load_object(config.state / STALLED) or {}
+    stalled = {path.name: known[path.name] for path, _ in pending if path.name in known}
+    config.state.mkdir(parents=True, exist_ok=True)
     unread = sum(1 for _, kind in pending if kind == OCR)
     say(f"staged={report.staged} to_read={unread} to_band={len(pending) - unread}")
     if pending and not endpoint_answers(config.endpoint):
@@ -187,35 +243,57 @@ def work_queue(
     if limit is not None:
         pending = pending[:limit]
 
+    moved = refused = False
     started = time.monotonic()
     for path, kind in pending:
         remaining = budget - (time.monotonic() - started)
         if remaining <= 0:
             break
+        # Noted before, so that a document which kills the run goes last too.
+        stalled[path.name] = time.time()
+        write_json(config.state / STALLED, stalled)
+        whole_turn = remaining >= min(config.slice_seconds, budget) * 0.9
+        before = _progress(path)
         try:
             with _slice(min(config.slice_seconds, remaining)):
                 if kind == OCR:
                     _read_whole(path, config.endpoint)
                 _read_bands(path, config.endpoint)
         except SliceSpent:
-            report.advanced += 1
-            say(f"  {path.name}: time slice spent, continued by the next run")
+            if _progress(path) != before or not whole_turn:
+                stalled.pop(path.name)
+                report.advanced += 1
+                say(f"  {path.name}: time slice spent, continued by a later run")
+            else:
+                report.stuck.append(path.name)
+                say(f"  {path.name}: time slice spent and nothing read, goes last")
         except Exception as exc:
             if isinstance(exc, ConnectionError) and not endpoint_answers(
                 config.endpoint
             ):
                 report.endpoint_down = True
+                stalled.pop(path.name)
                 break
+            refused = refused or isinstance(exc, ConnectionError)
+            if _is_install_fault(exc):
+                reason = getattr(exc, "strerror", None) or str(exc)
+                report.install_fault = f"{type(exc).__name__}: {reason}"[:200]
             report.failed[path.name] = f"{type(exc).__name__}: {exc}"[:300]
             say(f"  {path.name}: failed, {type(exc).__name__}")
         else:
             report.finished += 1
             say(f"  {path.name}: {kind} done")
-    if report.endpoint_down:
-        say("ERROR: the OCR endpoint does not answer")
+        if _progress(path) != before:
+            moved = True
+            stalled.pop(path.name, None)
+    write_json(config.state / STALLED, stalled)
+    if moved or report.finished:
+        report.install_fault = None  # said per document, and others went through
+    if (refused or report.stuck and not moved) and not report.endpoint_down:
+        report.server_fails = not endpoint_reads(config.endpoint)
     say(
         f"finished={report.finished} advanced={report.advanced} "
-        f"failed={len(report.failed)} of pending={report.pending}"
+        f"stuck={len(report.stuck)} failed={len(report.failed)} of pending={report.pending}"
     )
     return report
 
