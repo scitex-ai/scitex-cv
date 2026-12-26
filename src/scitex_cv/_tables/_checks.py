@@ -20,8 +20,12 @@ from typing import List, Optional, Sequence
 _NUM = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?$")
 _SIGNS = "+-−△▲()%"
 # No printed number looks like this: four digits before or after a thousands
-# comma, or two two-place decimals in a row.
-_GLUED = re.compile(r"\d{4},\d{3}|,\d{4}|^\d+\.\d{2}\d+\.\d{2}$")
+# comma, two two-place decimals in a row, or a month (2026-10) that goes on
+# with the digits of an amount (2026-105,293).
+_GLUED = re.compile(
+    r"\d{4},\d{3}|,\d{4}|^\d+\.\d{2}\d+\.\d{2}$"
+    r"|(?<!\d)(?:19|20)\d{2}[-/](?:0[1-9]|1[0-2])\d{1,3},\d{3}"
+)
 
 LOW_CONFIDENCE = 0.8
 

@@ -92,7 +92,7 @@ row label; rows that cannot be aligned are reported as not cross-checked.
 - adjacent header cells repeating the same text (one merged cell)
 - a non-numeric cell in a numeric column (`1o9`)
 - two numbers in one cell (`1.19 1.19`, merged cells)
-- two values glued together (`2026-0938,260`): four digits beside a thousands comma, or two decimals in a row
+- two values glued together (`2026-0938,260`): four digits beside a thousands comma, two decimals in a row, or a month that goes on with an amount (`2026-105,293`)
 - OCR confidence below 0.8
 
 ## CLI

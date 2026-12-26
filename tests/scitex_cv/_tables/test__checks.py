@@ -161,7 +161,7 @@ def test_parse_number_returns_none_for_non_numbers(text):
 
 
 @pytest.mark.parametrize(
-    "glued", ["2026-0938,260", "176,423184,227", "1.191.19", "２０２６-０９３８，２６０"]
+    "glued", ["2026-0938,260", "176,423184,227", "1.191.19", "2026-105,293", "2026/1238,260", "２０２６-０９３８，２６０"]
 )
 def test_check_grid_flags_glued_values_when_the_whole_column_is_glued(glued):
     # Arrange
@@ -175,7 +175,8 @@ def test_check_grid_flags_glued_values_when_the_whole_column_is_glued(glued):
 @pytest.mark.parametrize(
     "printed",
     ["1,234,567", "38,260", "△1,234.5", "2026-10", "2026.10.01", "1.19", "0.12345",
-     "第3,000回", "1,234円", "10,000人以上", "2026年9月", "03-1234-5678"],
+     "第3,000回", "1,234円", "10,000人以上", "2026年9月", "03-1234-5678",
+     "2026-10 5件", "2026-10-05", "2,026-10"],
 )
 def test_check_grid_keeps_quiet_about_a_text_column_with_one_value(printed):
     # Arrange
