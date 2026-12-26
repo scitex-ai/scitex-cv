@@ -5,7 +5,8 @@
 
 The checks look for the failure shapes measured on real pages: a header cell
 that swallowed its neighbours (header count != value count), a spurious empty
-column, a ragged row, and a stray letter inside a column of numbers. Each
+column, a ragged row, a stray letter inside a column of numbers, and two
+values read as one because their columns touch. Each
 failed check is one human-readable warning; an empty list means the grid is
 consistent. Nothing here repairs or chooses — that is the caller's decision.
 """
@@ -18,6 +19,9 @@ from typing import List, Optional, Sequence
 
 _NUM = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?$")
 _SIGNS = "+-−△▲()%"
+# No printed number looks like this: four digits before or after a thousands
+# comma, or two two-place decimals in a row.
+_GLUED = re.compile(r"\d{4},\d{3}|,\d{4}|^\d+\.\d{2}\d+\.\d{2}$")
 
 LOW_CONFIDENCE = 0.8
 
@@ -95,6 +99,16 @@ def check_grid(
                 warns.append(
                     f"cell at row {i + n_header_rows}, column {c} holds "
                     f"{len(parts)} values {t!r} (merged cells?)"
+                )
+
+    # Judged by the cell alone: when a whole column is glued, no neighbour is a
+    # number and the check of numeric columns below stays silent.
+    for i, r in enumerate(rows):
+        for c, t in enumerate(r):
+            if _GLUED.search(unicodedata.normalize("NFKC", t or "")):
+                warns.append(
+                    f"cell at row {i}, column {c} {t!r} looks like "
+                    "two values glued together"
                 )
 
     numeric_cols = []
