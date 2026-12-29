@@ -47,6 +47,40 @@ Thin, opinionated wrapper around PIL + OpenCV — every public name in
 
 ## Quick Start
 
+### Try it first
+
+Generate and save a small invented image.
+
+```bash
+pip install scitex-cv
+```
+
+Copy this into `example.py` and run `python example.py`.
+
+```python
+from pathlib import Path
+
+import numpy as np
+import scitex_cv as cv
+
+frame = np.zeros((8, 8), dtype=np.uint8)
+frame[2:6, 2:6] = 255
+cv.save(frame, "example.png")
+print(Path("example.png").name)
+```
+
+It prints:
+
+```text
+example.png
+```
+
+Tested with 0.5.2.
+
+### Your own image
+
+Use an existing image for `input.png`.
+
 ```python
 import scitex_cv as cv
 
