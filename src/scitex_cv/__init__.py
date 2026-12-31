@@ -88,6 +88,9 @@ _SUBMODULE_BY_NAME = {
     "TableCell": "._tables",
     "VLM_TABLE_PROMPT": "._tables",
     "parse_number": "._tables",
+    "build_film": "._film",
+    "film_stills": "._film",
+    "inspect_film": "._film",
 }
 
 
@@ -155,6 +158,10 @@ __all__ = [
     "TableCell",
     "VLM_TABLE_PROMPT",
     "parse_number",
+    # Film
+    "build_film",
+    "film_stills",
+    "inspect_film",
 ]
 
 # EOF

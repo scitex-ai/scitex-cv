@@ -120,6 +120,8 @@ scitex-cv intake status --json           # exit 1 when it stands still or needs 
 scitex-cv intake install-timer --yes     # systemd user timer
 ```
 
+With FFmpeg and ffprobe on PATH, use `scitex-cv film build storyboard.json output` to render a storyboard and `scitex-cv film check output/film.mp4` to inspect it. See the [synthetic example](examples/film.py).
+
 </details>
 
 ## Environment Variables

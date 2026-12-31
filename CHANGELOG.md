@@ -7,7 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-31
+
 ### Added
+
+- `scitex-cv film` builds chaptered videos, subtitles and review sheets from storyboards and checks chapter bridges, audio and picture quality.
 
 - **`scitex-cv intake`: unattended reading of scanned documents** (extra `intake`). `intake run` fetches new files from a list of folders (this machine or over ssh, only read), gives each a name from its time and content hash, reads it with `read_document`, looks again at unread pages cut into bands, proposes a place by rules you supply, and publishes text and page PDFs. `intake status` counts documents and documents without text, and exits 1 when no run succeeded for 24 hours or something needs a hand. Files are readable by their owner only, here and on the publish host (`publish.folder_mode` opens new folders there). `intake install-timer` writes a systemd user timer. Settings are the `intake` section of `config.yaml`. See skill page `06_document-intake`.
 - `read_document(confirm=...)`: a callable asked before a page that came back without characters is settled. When it raises, the page stays unread.
