@@ -1,4 +1,4 @@
-"""Render a film from synthetic scene images with `python examples/film.py OUTPUT`."""
+"""Render a film from a synthetic image with `python examples/film.py OUTPUT`."""
 
 import argparse
 import json
@@ -12,34 +12,23 @@ from scitex_cv import build_film
 def make_example(folder):
     """Create synthetic scene assets and return the JSON manifest path."""
     folder.mkdir(parents=True, exist_ok=True)
-    for i, color in enumerate(("#00788a", "#b34520")):
-        image = Image.new("RGB", (480, 260), "#f6f9fb")
-        draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle(
-            (35, 35, 445, 225), radius=18, outline="#142f49", width=4
-        )
-        draw.rectangle((90, 100, 270 + 80 * i, 160), fill=color)
-        image.save(folder / f"view-{i}.png")
+    image = Image.new("RGB", (480, 260), "#f6f9fb")
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((35, 35, 445, 225), radius=18, outline="#142f49", width=4)
+    draw.rectangle((90, 100, 350, 160), fill="#00788a")
+    image.save(folder / "chart.png")
     manifest = folder / "storyboard.json"
     manifest.write_text(
         json.dumps(
             {
                 "chapters": [
                     {
-                        "title": "Growth",
+                        "title": "Chart",
                         "scenes": [
                             {
-                                "steps": ["view-0.png", "view-1.png"],
-                                "say": "The bar grows across the panel.",
-                            }
-                        ],
-                    },
-                    {
-                        "title": "Summary",
-                        "scenes": [
-                            {
-                                "card": "Growth complete",
-                                "say": "This is the final state.",
+                                "image": "chart.png",
+                                "say": "A single bar.",
+                                "seconds": 0.8,
                             }
                         ],
                     },
