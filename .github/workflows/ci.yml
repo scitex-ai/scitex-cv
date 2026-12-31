@@ -68,7 +68,11 @@ jobs:
     with:
       runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}
 
+  read-tables:
+    uses: ./.github/workflows/read-tables.yml
+
   quality-audit:
+    needs: read-tables
     uses: scitex-ai/.github/.github/workflows/quality-audit.yml@cd4e545a20a1e35385ffe88f4a963ae3c500819b
     with:
       runs_on: ${{ vars.CI_CHECKS_RUNS_ON || vars.CI_RUNS_ON || '["ubuntu-latest"]' }}

@@ -7,13 +7,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-31
+
 ### Added
+
+- `scitex-cv film` builds chaptered videos, subtitles and review sheets from storyboards and checks chapter bridges, audio and picture quality.
 
 - **`scitex-cv intake`: unattended reading of scanned documents** (extra `intake`). `intake run` fetches new files from a list of folders (this machine or over ssh, only read), gives each a name from its time and content hash, reads it with `read_document`, looks again at unread pages cut into bands, proposes a place by rules you supply, and publishes text and page PDFs. `intake status` counts documents and documents without text, and exits 1 when no run succeeded for 24 hours or something needs a hand. Files are readable by their owner only, here and on the publish host (`publish.folder_mode` opens new folders there). `intake install-timer` writes a systemd user timer. Settings are the `intake` section of `config.yaml`. See skill page `06_document-intake`.
 - `read_document(confirm=...)`: a callable asked before a page that came back without characters is settled. When it raises, the page stays unread.
 
 ### Fixed
 
+- Film rendering and inspection use system FFmpeg or the executable from the `film` extra.
+
+- Two values read as one because their columns touch (`2026-0942,731`) give a warning also when the whole column is read that way. Until now only a neighbour that was a proper number brought it up, so such a table passed as consistent.
 - A sidecar cut off inside a multi-byte character is redone like any other damaged one. `read_document` raised `UnicodeDecodeError` for it.
 - `read_document`: a resumed document that is interrupted keeps the text of every page read before. The interim sidecar marked the pages after the current one as not processed, and their text was gone. Pages that failed or were interrupted before are now read after the others, the one tried longest ago first. The sidecar has a new key `tried` for that, older ones are read as before.
 

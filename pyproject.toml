@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scitex-cv"
-version = "0.6.0"
+version = "0.7.0"
 description = "Small cv2/Pillow image-processing utilities (load/save, resize/rotate/crop, blur/sharpen/edge, drawing) — standalone module from the SciTeX ecosystem"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -69,6 +69,7 @@ intake = [
     "pymupdf",
     "pyyaml",  # settings and filing rules
 ]
+film = ["imageio-ffmpeg"]
 title-card = [
     # Opening/closing title-card rendering in scitex_cv._dev._title_card;
     # imported behind a try/except ImportError guard with an install hint.
@@ -76,6 +77,7 @@ title-card = [
 ]
 dev = [
     "pytest",
+    "imageio-ffmpeg",
     "coverage[toml]>=7.10",  # patch = ["subprocess"] below
     "pytest-cov>=7.0.0",
     "pytest-timeout",        # tests/.github workflow uses --timeout=120
@@ -99,7 +101,7 @@ all = [
     # Note this makes `[all]` heavy: easyocr pulls torch. The alternative —
     # keeping ocr out — means `[all]` does not mean all, which is the worse
     # surprise. The Surya engine needs no extra at all (it is an HTTP call).
-    "scitex-cv[dev,docs,intake,ocr,pdf,tables,title-card]",
+    "scitex-cv[dev,docs,film,intake,ocr,pdf,tables,title-card]",
 ]
 
 [project.urls]
