@@ -7,6 +7,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-31
+
+The first published version with everything listed under 0.7.0, which was
+tagged but never uploaded to PyPI.
+
+### Fixed
+
+- The repository held a leftover pointer to a work folder, which stopped the
+  release at the checkout.
+
 ## [0.7.0] — 2026-12-31
 
 ### Added
