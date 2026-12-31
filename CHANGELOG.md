@@ -7,6 +7,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.2] — 2027-01-01
+
+### Changed
+
+- The README starts with a runnable image-generation example and uses the round SciTeX icon.
+- The organization CLA workflow handles contributor checks.
+
+### Fixed
+
+- Pull request CI reports required checks for documentation-only and empty diffs.
+
 ## [0.7.1] — 2026-12-31
 
 The first published version with everything listed under 0.7.0, which was
