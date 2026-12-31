@@ -315,7 +315,6 @@ def _assemble(story, folder):
     )
     normalizer = f"loudnorm=I={LOUDNESS}:TP=-2"
     analysis = run(
-        "ffmpeg",
         "-hide_banner",
         "-nostats",
         "-f",

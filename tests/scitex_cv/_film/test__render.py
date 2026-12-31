@@ -1,19 +1,13 @@
 """Tests using only synthetic images, clips and signals."""
 
 import json
-import shutil
-import subprocess
 from functools import partial
 
 import pytest
 from PIL import Image, ImageDraw
 
 from scitex_cv import build_film, film_stills, inspect_film
-
-requires_ffmpeg = pytest.mark.skipif(
-    not all(map(shutil.which, ("ffmpeg", "ffprobe"))),
-    reason="FFmpeg and ffprobe are required",
-)
+from scitex_cv._film._media import ffmpeg
 
 
 def _manifest(path, scenes, **settings):
@@ -36,18 +30,12 @@ def rendered(tmp_path):
     image = Image.new("RGBA", (64, 64))
     ImageDraw.Draw(image).polygon([(5, 58), (29, 2), (61, 52)], fill="#313d55")
     image.save(folder / "mark.png")
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=440:duration=0.75",
-            str(folder / "voice.wav"),
-        ],
-        check=True,
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=0.75",
+        str(folder / "voice.wav"),
     )
     movie = build_film(
         _manifest(
@@ -67,7 +55,6 @@ def rendered(tmp_path):
     return movie, folder / "mark.png"
 
 
-@requires_ffmpeg
 def test_rendered_film_passes_inspection(rendered):
     # Arrange
     movie, logo = rendered
@@ -77,23 +64,16 @@ def test_rendered_film_passes_inspection(rendered):
     assert findings == []
 
 
-@requires_ffmpeg
 def test_preview_preserves_full_video_frame(tmp_path):
     # Arrange
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "color=red:size=80x160:duration=1",
-            "-c:v",
-            "libx264",
-            str(tmp_path / "clip.mp4"),
-        ],
-        check=True,
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "color=red:size=80x160:duration=1",
+        "-c:v",
+        "libx264",
+        str(tmp_path / "clip.mp4"),
     )
     manifest = _manifest(
         tmp_path / "film.json",

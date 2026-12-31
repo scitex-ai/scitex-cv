@@ -2,7 +2,6 @@
 
 import math
 import re
-from fractions import Fraction
 
 import numpy as np
 from PIL import Image
@@ -16,10 +15,11 @@ from ._media import (
     LOUDNESS,
     RATE,
     WIDTH,
+    chapters,
     ffmpeg,
     logo_image,
-    probe,
     run,
+    streams,
 )
 
 
@@ -101,9 +101,7 @@ def _matches_logo(frame, template):
 
 
 def _chapter_issues(path, chapters, has_audio, template):
-    for chapter in chapters:
-        start, end = float(chapter["start_time"]), float(chapter["end_time"])
-        title = chapter.get("tags", {}).get("title", "")
+    for start, end, title in chapters:
         label = f"{start:.2f}s ({title})"
         if end < start + BRIDGE + 1 / FPS:
             yield f"{label}: chapter is too short for a bridge and scene"
@@ -136,17 +134,16 @@ def _chapter_issues(path, chapters, has_audio, template):
                 yield f"{label}: expected the supplied logo at the top right"
 
 
-def _audio_issues(path, channels):
+def _audio_issues(path, layout):
     args = ["-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af"]
-    report = run("ffmpeg", *args, "ebur128", "-f", "null", "-").stderr.decode()
+    report = run(*args, "ebur128", "-f", "null", "-").stderr.decode()
     values = re.findall(r"I:\s+(-?[\d.]+|-[Ii]nf) LUFS", report)
     if values and abs(float(values[-1]) - LOUDNESS) > 2:
         yield f"Audio measures {values[-1]} LUFS, expected about {LOUDNESS} LUFS"
-    if channels != 2:
+    if layout not in ("stereo", "2 channels", "downmix"):
         yield "Expected two matching audio channels"
         return
     report = run(
-        "ffmpeg",
         *args,
         "pan=mono|c0=c0-c1,volumedetect",
         "-f",
@@ -160,7 +157,6 @@ def _audio_issues(path, channels):
 
 def _picture_issues(path, end):
     report = run(
-        "ffmpeg",
         "-hide_banner",
         "-nostats",
         "-i",
@@ -205,30 +201,30 @@ def inspect_film(path, *, logo=None):
 
     Checks picture size and rate, chapter bridges, sound cues, loudness,
     matching stereo, and prolonged dark or still stretches. An empty list
-    means the measured checks passed. FFmpeg and ffprobe must be on PATH.
+    means the measured checks passed. Uses system FFmpeg or the film extra.
     """
-    data = probe(path)
-    video = next((s for s in data["streams"] if s["codec_type"] == "video"), None)
-    audio = next((s for s in data["streams"] if s["codec_type"] == "audio"), None)
+    media = streams(path)
+    video = media.get("video")
+    audio = media.get("audio")
     findings = []
     if video is None:
         findings.append("Video stream is missing")
     else:
-        if (video.get("width"), video.get("height")) != (WIDTH, HEIGHT):
+        if video.dimensions != f"{WIDTH}x{HEIGHT}":
             findings.append(f"Expected a {WIDTH}×{HEIGHT} frame")
-        rate = video.get("avg_frame_rate", "0/0")
-        if rate == "0/0" or not math.isclose(float(Fraction(rate)), FPS, abs_tol=0.01):
-            findings.append(f"Expected {FPS} frames per second, found {rate}")
+        rate = video.packets / video.duration if video.duration else 0
+        if not math.isclose(rate, FPS, abs_tol=0.01):
+            findings.append(f"Expected {FPS} frames per second, found {rate:.3f}")
     if audio is None:
         findings.append("Audio stream is missing")
     else:
-        findings.extend(_audio_issues(path, audio["channels"]))
-    chapters = data.get("chapters", [])
-    if not chapters:
+        findings.extend(_audio_issues(path, audio.layout))
+    markers = chapters(path)
+    if not markers:
         findings.append("Chapter markers are missing")
     if video is not None:
         template = _logo_template(logo) if logo is not None else None
-        findings.extend(_chapter_issues(path, chapters, audio is not None, template))
-        end = float(data["format"]["duration"])
+        findings.extend(_chapter_issues(path, markers, audio is not None, template))
+        end = max(stream.duration for stream in media.values())
         findings.extend(_picture_issues(path, end))
     return findings

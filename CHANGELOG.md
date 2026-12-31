@@ -18,6 +18,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Film rendering and inspection use system FFmpeg or the executable from the `film` extra.
+
 - Two values read as one because their columns touch (`2026-0942,731`) give a warning also when the whole column is read that way. Until now only a neighbour that was a proper number brought it up, so such a table passed as consistent.
 - A sidecar cut off inside a multi-byte character is redone like any other damaged one. `read_document` raised `UnicodeDecodeError` for it.
 - `read_document`: a resumed document that is interrupted keeps the text of every page read before. The interim sidecar marked the pages after the current one as not processed, and their text was gone. Pages that failed or were interrupted before are now read after the others, the one tried longest ago first. The sidecar has a new key `tried` for that, older ones are read as before.
