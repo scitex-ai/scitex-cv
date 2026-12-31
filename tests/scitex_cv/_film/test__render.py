@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw
 
 from scitex_cv import build_film, film_stills, inspect_film
 from scitex_cv._film._media import ffmpeg
+from scitex_cv._film._render import _loudnorm_stats
 
 
 def _manifest(path, scenes, **settings):
@@ -62,6 +63,16 @@ def test_rendered_film_passes_inspection(rendered):
     findings = inspect_film(movie, logo=logo)
     # Assert
     assert findings == []
+
+
+def test_loudnorm_stats_allows_trailing_ffmpeg_output():
+    # Arrange
+    stats = {"input_i": "-21.36", "input_tp": "-4.10", "target_offset": "0.06"}
+    report = f"[Parsed_loudnorm_0] Measurement\n{json.dumps(stats)}\n[out#0/null] audio:153kB\n"
+    # Act
+    decoded = _loudnorm_stats(report)
+    # Assert
+    assert decoded == stats
 
 
 def test_preview_preserves_full_video_frame(tmp_path):

@@ -242,6 +242,12 @@ def _review_sheet(segments, folder):
     sheet.save(folder / "edges.png")
 
 
+def _loudnorm_stats(report):
+    """Read FFmpeg's loudnorm measurements from its diagnostic output."""
+    stats, _ = json.JSONDecoder().raw_decode(report[report.rindex("{") :])
+    return stats
+
+
 def _assemble(story, folder):
     frame_ms = 1000 // FPS
     cursor, files, scenes, subtitles, chapters = 0, [], [], [], []
@@ -329,7 +335,7 @@ def _assemble(story, folder):
         "null",
         "-",
     ).stderr.decode()
-    stats = json.loads(analysis[analysis.rindex("{") :])
+    stats = _loudnorm_stats(analysis)
     normalizer += (
         f":measured_I={stats['input_i']}:measured_TP={stats['input_tp']}"
         f":measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}"
