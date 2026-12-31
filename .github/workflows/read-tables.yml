@@ -8,16 +8,7 @@ name: read-tables
 # `scitex-cv models fetch` checks the hashes on every run, cached or not.
 
 on:
-  pull_request:
-    branches: [main, develop]
-  push:
-    branches: [main, develop]
   workflow_call:
-    inputs:
-      ref:
-        description: 'Commit or tag to test'
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -31,8 +22,6 @@ jobs:
       SCITEX_CV_MODELS_DIR: ${{ github.workspace }}/.models
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.sha }}
       - uses: astral-sh/setup-uv@v3
         with:
           enable-cache: true

@@ -53,6 +53,6 @@ def make_example(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("output", type=Path, nargs="?", default=Path("film-output"))
     args = parser.parse_args()
     print(build_film(make_example(args.output / "storyboard"), args.output))
