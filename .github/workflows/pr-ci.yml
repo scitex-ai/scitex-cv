@@ -1,12 +1,13 @@
 name: pr-ci
 
 # Consolidated PR-only CI gate. Runs the per-PR validation suite as a
-# single workflow so the cancel-in-progress concurrency group, path
-# filters, and uv cache apply uniformly. Post-merge validation lives
+# single workflow so the cancel-in-progress concurrency group and uv
+# cache apply uniformly. Post-merge validation lives
 # in release-ci.yml.
 #
 # L1 concurrency — cancel superseded PR runs.
-# L3 path filters — skip docs/skills/examples/markdown-only PRs.
+# Run on every PR to a protected branch so required checks are reported
+# even when the diff is empty or contains only documentation.
 # L4 conditional matrix — full ["3.11", "3.12", "3.13"] on PR (this trigger).
 # L5a uv-managed Python (`uv python install` + `uv venv --python`) so the
 #     matrix leg is not bound to the runner's system Python.
@@ -16,14 +17,6 @@ name: pr-ci
 on:
   pull_request:
     branches: [main, develop]
-    paths-ignore:
-      - 'docs/**'
-      - '_skills/**'
-      - 'examples/**'
-      - '**.md'
-      - 'CHANGELOG.*'
-      - '.github/CODEOWNERS'
-      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 
 concurrency:

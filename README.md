@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://scitex.ai">
-    <img src="docs/scitex-logo-blue-cropped.png" alt="SciTeX" width="400">
+    <img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80">
   </a>
 </p>
 
@@ -50,6 +50,21 @@ Thin, opinionated wrapper around PIL + OpenCV — every public name in
 `__init__.py` re-exports from one of the five leaf modules above.
 
 ## Quick Start
+
+### Generate an image
+
+Save this as `example.py` and run `python example.py` to create `example.png`.
+
+```python
+import numpy as np
+import scitex_cv as cv
+
+frame = np.zeros((8, 8), dtype=np.uint8)
+frame[2:6, 2:6] = 255
+cv.save(frame, "example.png")
+```
+
+### Process an existing image
 
 ```python
 import scitex_cv as cv
