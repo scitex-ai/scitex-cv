@@ -47,7 +47,9 @@ scitex-cv models fetch
 The repair downloads the replacement before touching the installed wheels,
 then installs only OpenCV contrib-headless. `pip check` will still list the
 other OpenCV distribution names as missing because the upstream requirements
-use those names. Repeat the repair after a dependency upgrade.
+use those names.
+
+Run `scitex-cv tables repair-opencv` after installing the tables extra or if a dependency upgrade brings back overlapping OpenCV wheels.
 
 ## Architecture
 
