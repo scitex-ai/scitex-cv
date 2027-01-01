@@ -28,6 +28,15 @@ def test_help_recursive_reaches_the_leaf_commands():
     assert "scitex-cv tables read" in r.output
 
 
+def test_tables_repair_opencv_is_available_from_the_cli():
+    # Arrange
+    runner = CliRunner()
+    # Act
+    result = runner.invoke(main, ["tables", "repair-opencv", "--help"])
+    # Assert
+    assert result.exit_code == 0
+
+
 def test_models_list_exits_nonzero_when_files_are_missing(tmp_path):
     # Arrange
     runner = CliRunner()

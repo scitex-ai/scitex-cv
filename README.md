@@ -40,14 +40,14 @@ detection:
 
 ```bash
 python -m pip install 'scitex-cv[tables]'
-python -m pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
-python -m pip install --force-reinstall --no-deps opencv-contrib-python-headless
+scitex-cv tables repair-opencv
 scitex-cv models fetch
 ```
 
-Reinstalling the retained wheel restores any shared files removed by pip.
-`pip check` will still list the other OpenCV distribution names as missing.
-Repeat the two OpenCV commands after a dependency upgrade.
+The repair downloads the replacement before touching the installed wheels,
+then installs only OpenCV contrib-headless. `pip check` will still list the
+other OpenCV distribution names as missing because the upstream requirements
+use those names. Repeat the repair after a dependency upgrade.
 
 ## Architecture
 

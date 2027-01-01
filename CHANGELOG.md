@@ -9,7 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Table detection reports overlapping OpenCV wheels and gives the steps to restore one working contrib-headless installation.
+- `scitex-cv tables repair-opencv` restores one working OpenCV installation after installing the tables extra.
 
 ## [0.7.2] — 2027-01-01
 

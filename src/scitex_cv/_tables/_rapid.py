@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import unicodedata
 from functools import lru_cache
-from importlib import metadata
 from statistics import median
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -28,54 +27,15 @@ from ._checks import check_grid, count_header_rows
 from ._html import cells_to_grid, parse_html_table
 from ._install import import_rapid_table
 from ._models import model_paths
+from ._opencv import check_opencv
 from ._types import METHOD_RAPID, BBox, Cell, Table
 
 _EXTRA_HINT = (
-    "scitex_cv.read_tables needs the 'tables' extra: "
-    "pip install 'scitex-cv[tables]'"
+    "scitex_cv.read_tables needs the 'tables' extra: pip install 'scitex-cv[tables]'"
 )
-
-_OPENCV_WHEELS = (
-    "opencv-python",
-    "opencv-python-headless",
-    "opencv-contrib-python",
-    "opencv-contrib-python-headless",
-)
-_OPENCV_FIX = (
-    "In a dedicated table-reading environment, keep only the contrib-headless "
-    "wheel. The wheels share the same cv2 files:\n"
-    "  python -m pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python\n"
-    "  python -m pip install --force-reinstall --no-deps opencv-contrib-python-headless"
-)
-
 
 #: How much darker than the paper (0-255) a pixel must be to count as ink.
 _INK_CONTRAST = 40.0
-
-
-def check_opencv() -> None:
-    """Require working contrib support and reject overlapping pip wheels."""
-    installed = []
-    for wheel in _OPENCV_WHEELS:
-        try:
-            metadata.version(wheel)
-        except metadata.PackageNotFoundError:
-            continue
-        installed.append(wheel)
-    if len(installed) > 1:
-        packages = ", ".join(installed)
-        raise ImportError(
-            f"Multiple OpenCV wheels are installed: {packages}. {_OPENCV_FIX}"
-        )
-
-    try:
-        import cv2
-
-        cv2.ximgproc.niBlackThreshold
-    except (ImportError, AttributeError) as error:
-        raise ImportError(
-            f"Table detection needs cv2.ximgproc.niBlackThreshold. {_OPENCV_FIX}"
-        ) from error
 
 
 @lru_cache(maxsize=4)

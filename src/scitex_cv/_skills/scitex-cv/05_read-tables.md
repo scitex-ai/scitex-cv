@@ -21,16 +21,15 @@ pages with a text layer and calls this function for the others.
 
 ```bash
 python -m pip install 'scitex-cv[tables]'
-python -m pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
-python -m pip install --force-reinstall --no-deps opencv-contrib-python-headless
-scitex-cv models fetch        # the ONLY network access; SHA-256 checked
+scitex-cv tables repair-opencv
+scitex-cv models fetch        # download and verify the local models
 scitex-cv models list         # ok / MISSING per file
 ```
 
 These dependencies ask for different wheels that share the `cv2` directory.
-Reinstall the contrib-headless wheel to restore shared files after uninstalling
-the others. `pip check` will still report those wheel names as missing. Repeat
-the two OpenCV commands after a dependency upgrade.
+The repair leaves only the contrib-headless wheel. `pip check` will still
+report the other wheel names as missing because the upstream requirements
+use those names. Repeat the repair after a dependency upgrade.
 
 Models live in `$SCITEX_CV_MODELS_DIR`, else `$SCITEX_DIR/cv/models`
 (default `~/.scitex/cv/models`): SLANet-plus (7 MB), PP-OCRv6 det/rec small
