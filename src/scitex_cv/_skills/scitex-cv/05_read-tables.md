@@ -17,17 +17,20 @@ and you need the table's structure, not just its text. For PDFs, prefer
 `scitex_io.load(path, mode="tables", ocr=True)`: it keeps pdfplumber for
 pages with a text layer and calls this function for the others.
 
-## Setup (once per machine)
+## Setup (in a dedicated virtual environment)
 
 ```bash
-pip install 'scitex-cv[tables]'
-# OpenCV: the extra's dependencies install up to four OpenCV wheels that all
-# write cv2/. img2table needs the contrib build. Keep only that one:
-pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
-pip install --force-reinstall --no-deps opencv-contrib-python-headless
+python -m pip install 'scitex-cv[tables]'
+python -m pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
+python -m pip install --force-reinstall --no-deps opencv-contrib-python-headless
 scitex-cv models fetch        # the ONLY network access; SHA-256 checked
 scitex-cv models list         # ok / MISSING per file
 ```
+
+These dependencies ask for different wheels that share the `cv2` directory.
+Reinstall the contrib-headless wheel to restore shared files after uninstalling
+the others. `pip check` will still report those wheel names as missing. Repeat
+the two OpenCV commands after a dependency upgrade.
 
 Models live in `$SCITEX_CV_MODELS_DIR`, else `$SCITEX_DIR/cv/models`
 (default `~/.scitex/cv/models`): SLANet-plus (7 MB), PP-OCRv6 det/rec small

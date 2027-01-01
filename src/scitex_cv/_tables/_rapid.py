@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import unicodedata
 from functools import lru_cache
+from importlib import metadata
 from statistics import median
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -34,12 +35,17 @@ _EXTRA_HINT = (
     "pip install 'scitex-cv[tables]'"
 )
 
+_OPENCV_WHEELS = (
+    "opencv-python",
+    "opencv-python-headless",
+    "opencv-contrib-python",
+    "opencv-contrib-python-headless",
+)
 _OPENCV_FIX = (
-    "img2table needs cv2.ximgproc, which only the OpenCV *contrib* wheels "
-    "carry; another OpenCV wheel overwrote it. Keep only the contrib-headless "
-    "wheel:\n"
-    "  pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python\n"
-    "  pip install --force-reinstall --no-deps opencv-contrib-python-headless"
+    "In a dedicated table-reading environment, keep only the contrib-headless "
+    "wheel. The wheels share the same cv2 files:\n"
+    "  python -m pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python\n"
+    "  python -m pip install --force-reinstall --no-deps opencv-contrib-python-headless"
 )
 
 
@@ -48,11 +54,28 @@ _INK_CONTRAST = 40.0
 
 
 def check_opencv() -> None:
-    """Raise ``ImportError`` with the fix when ``cv2.ximgproc`` is missing."""
-    import cv2
+    """Require working contrib support and reject overlapping pip wheels."""
+    installed = []
+    for wheel in _OPENCV_WHEELS:
+        try:
+            metadata.version(wheel)
+        except metadata.PackageNotFoundError:
+            continue
+        installed.append(wheel)
+    if len(installed) > 1:
+        packages = ", ".join(installed)
+        raise ImportError(
+            f"Multiple OpenCV wheels are installed: {packages}. {_OPENCV_FIX}"
+        )
 
-    if not hasattr(cv2, "ximgproc") or not hasattr(cv2.ximgproc, "niBlackThreshold"):
-        raise ImportError(_OPENCV_FIX)
+    try:
+        import cv2
+
+        cv2.ximgproc.niBlackThreshold
+    except (ImportError, AttributeError) as error:
+        raise ImportError(
+            f"Table detection needs cv2.ximgproc.niBlackThreshold. {_OPENCV_FIX}"
+        ) from error
 
 
 @lru_cache(maxsize=4)
@@ -84,9 +107,9 @@ def _engines(models_dir: Optional[str]):
 
 def detect_table_boxes(rgb: np.ndarray) -> List[BBox]:
     """Table boxes found by img2table's ruling-line detection (no OCR)."""
+    check_opencv()
     import cv2
 
-    check_opencv()
     try:
         from img2table.document import Image as I2TImage
     except ImportError as e:  # pragma: no cover

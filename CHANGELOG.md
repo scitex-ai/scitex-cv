@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Table detection reports overlapping OpenCV wheels and gives the steps to restore one working contrib-headless installation.
+
 ## [0.7.2] — 2027-01-01
 
 ### Changed

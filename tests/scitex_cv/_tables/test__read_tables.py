@@ -16,6 +16,7 @@ fetch``); otherwise each test is skipped with the reason.
 
 from __future__ import annotations
 
+from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -33,26 +34,11 @@ pytest.importorskip("img2table", reason=_EXTRA)
 _MODELS_PRESENT = all(m["present"] for m in list_models())
 
 
-def _opencv_is_usable() -> bool:
-    """The program's own check: an overwritten wheel leaves an empty ``cv2.ximgproc``."""
-    try:
-        check_opencv()
-    except ImportError:
-        return False
-    return True
+pytestmark = pytest.mark.skipif(
+    not _MODELS_PRESENT,
+    reason="table models not in the local model dir: run `scitex-cv models fetch`",
+)
 
-
-pytestmark = [
-    pytest.mark.skipif(
-        not _MODELS_PRESENT,
-        reason="table models not in the local model dir: run `scitex-cv models fetch`",
-    ),
-    pytest.mark.skipif(
-        not _opencv_is_usable(),
-        reason="cv2.ximgproc missing: keep only opencv-contrib-python-headless "
-        "(see the 'tables' extra in pyproject.toml)",
-    ),
-]
 
 HEADER = ["", "令和3年度", "令和4年度", "令和5年度", "令和6年度", "令和7年度",
           "令和7年10月", "11月", "12月", "令和8年1月", "2月", "3月", "4月", "5月",
@@ -70,6 +56,20 @@ def tables():
     from scitex_cv import read_tables
 
     return read_tables(FIXTURE, engine="rapid")
+
+
+def test_only_one_working_opencv_wheel_is_installed():
+    # Arrange
+    installed = sorted(
+        name for name in metadata.packages_distributions().get("cv2", [])
+        if name.lower().replace("_", "-").startswith("opencv-")
+    )
+
+    # Act
+    check_opencv()
+
+    # Assert
+    assert installed == ["opencv-contrib-python-headless"]
 
 
 def test_one_table_is_found(tables):

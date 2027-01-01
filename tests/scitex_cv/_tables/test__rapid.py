@@ -1,5 +1,10 @@
 """Where a detected box is cut into side-by-side tables (no models needed)."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -40,3 +45,23 @@ def test_two_tables_are_cut_only_at_the_space_between_them(grey):
     parts = split_side_by_side(page, BOX)
     # Assert
     assert [(p[0], p[2]) for p in parts] == [(20.0, 300.0), (340.0, 620.0)]
+
+def test_check_opencv_rejects_overlapping_distributions(tmp_path):
+    # Arrange
+    for name in ("opencv_python", "opencv_contrib_python_headless"):
+        dist_info = tmp_path / f"{name}-4.13.0.dist-info"
+        dist_info.mkdir()
+        (dist_info / "METADATA").write_text(
+            f"Name: {name.replace('_', '-')}\nVersion: 4.13.0\n", encoding="utf-8"
+        )
+    source = Path(__file__).resolve().parents[3] / "src"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (tmp_path, source)))}
+
+    # Act
+    result = subprocess.run(
+        [sys.executable, "-c", "from scitex_cv._tables._rapid import check_opencv; check_opencv()"],
+        env=env, capture_output=True, text=True, check=False,
+    )
+
+    # Assert
+    assert "Multiple OpenCV wheels are installed" in result.stderr

@@ -59,7 +59,7 @@ tables = [
     # carry. After installing this extra, keep ONLY the contrib-headless wheel:
     #   pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
     #   pip install --force-reinstall --no-deps opencv-contrib-python-headless
-    # read_tables() checks for `cv2.ximgproc` and prints the same fix.
+    # Table detection rejects overlapping wheels and checks for `cv2.ximgproc`.
     "opencv-contrib-python-headless",
     "pandas",
     "pymupdf",  # `scitex-cv tables read <pdf>` renders the page first
