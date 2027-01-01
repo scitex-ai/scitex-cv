@@ -31,6 +31,26 @@
 pip install scitex-cv
 ```
 
+### Reading tables from scans
+
+Use a dedicated virtual environment. The table dependencies currently require
+different OpenCV wheels by name, and pip installs them all into the same
+`cv2` directory. Keep only the contrib-headless wheel before using table
+detection:
+
+```bash
+python -m pip install 'scitex-cv[tables]'
+scitex-cv tables repair-opencv
+scitex-cv models fetch
+```
+
+The repair downloads the replacement before touching the installed wheels,
+then installs only OpenCV contrib-headless. `pip check` will still list the
+other OpenCV distribution names as missing because the upstream requirements
+use those names.
+
+Run `scitex-cv tables repair-opencv` after installing the tables extra or if a dependency upgrade brings back overlapping OpenCV wheels.
+
 ## Architecture
 
 ```

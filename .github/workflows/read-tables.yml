@@ -29,14 +29,10 @@ jobs:
       - name: Install the tables extra
         run: |
           set -euo pipefail
-          uv venv --python 3.12 .venv
-          uv pip install --python .venv/bin/python -e ".[tables]" pytest
-      - name: Keep only the OpenCV contrib-headless wheel (the documented repair)
-        run: |
-          set -euo pipefail
-          uv pip uninstall --python .venv/bin/python opencv-python opencv-python-headless opencv-contrib-python
-          uv pip install --python .venv/bin/python --reinstall --no-deps opencv-contrib-python-headless
-          .venv/bin/python -c "import cv2; cv2.ximgproc; print(cv2.__version__)"
+          uv venv --python 3.12 --seed .venv
+          .venv/bin/python -m pip install ".[tables]" pytest
+      - name: Run the documented repair on the fresh installation
+        run: .venv/bin/scitex-cv tables repair-opencv
       - uses: actions/cache@v4
         with:
           path: .models

@@ -4,6 +4,7 @@
 """``scitex-cv`` command line (noun-verb).
 
   scitex-cv tables read <image|pdf> [--page N] [--engine rapid] [--json]
+  scitex-cv tables repair-opencv
   scitex-cv models list [--json]
   scitex-cv models fetch [--dir DIR] [--force]
   scitex-cv intake run|sync|publish|status|show-example|install-timer|remove-timer
@@ -16,6 +17,7 @@ Each command is a thin wrapper over the Python API of the same name.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -97,6 +99,27 @@ def tables():
     Example:
       $ scitex-cv tables read scan.png --json
     """
+
+
+@tables.command("repair-opencv")
+def tables_repair_opencv():
+    """Replace overlapping OpenCV wheels in a dedicated virtual environment.
+
+    \b
+    Example:
+      $ scitex-cv tables repair-opencv
+    """
+    from .._tables._opencv import HEADLESS_CONTRIB, repair_opencv
+
+    try:
+        repair_opencv()
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    except subprocess.CalledProcessError as error:
+        raise click.ClickException(
+            "OpenCV repair could not finish. Resolve the error above and run the command again."
+        ) from error
+    click.echo(f"OpenCV ready: {HEADLESS_CONTRIB}")
 
 
 def _render_pdf_page(path: Path, page: int, dpi: int):
