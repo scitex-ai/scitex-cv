@@ -27,32 +27,15 @@ from ._checks import check_grid, count_header_rows
 from ._html import cells_to_grid, parse_html_table
 from ._install import import_rapid_table
 from ._models import model_paths
+from ._opencv import check_opencv
 from ._types import METHOD_RAPID, BBox, Cell, Table
 
 _EXTRA_HINT = (
-    "scitex_cv.read_tables needs the 'tables' extra: "
-    "pip install 'scitex-cv[tables]'"
+    "scitex_cv.read_tables needs the 'tables' extra: pip install 'scitex-cv[tables]'"
 )
-
-_OPENCV_FIX = (
-    "img2table needs cv2.ximgproc, which only the OpenCV *contrib* wheels "
-    "carry; another OpenCV wheel overwrote it. Keep only the contrib-headless "
-    "wheel:\n"
-    "  pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python\n"
-    "  pip install --force-reinstall --no-deps opencv-contrib-python-headless"
-)
-
 
 #: How much darker than the paper (0-255) a pixel must be to count as ink.
 _INK_CONTRAST = 40.0
-
-
-def check_opencv() -> None:
-    """Raise ``ImportError`` with the fix when ``cv2.ximgproc`` is missing."""
-    import cv2
-
-    if not hasattr(cv2, "ximgproc") or not hasattr(cv2.ximgproc, "niBlackThreshold"):
-        raise ImportError(_OPENCV_FIX)
 
 
 @lru_cache(maxsize=4)
@@ -84,9 +67,9 @@ def _engines(models_dir: Optional[str]):
 
 def detect_table_boxes(rgb: np.ndarray) -> List[BBox]:
     """Table boxes found by img2table's ruling-line detection (no OCR)."""
+    check_opencv()
     import cv2
 
-    check_opencv()
     try:
         from img2table.document import Image as I2TImage
     except ImportError as e:  # pragma: no cover

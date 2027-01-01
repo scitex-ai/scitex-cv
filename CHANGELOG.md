@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `scitex-cv tables repair-opencv` restores one working OpenCV installation after installing the tables extra.
+
 ## [0.7.2] — 2027-01-01
 
 ### Changed

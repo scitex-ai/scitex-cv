@@ -56,10 +56,7 @@ tables = [
     # `opencv-python-headless`, img2table pulls `opencv-contrib-python`. All
     # four wheels write the same `cv2/` package, so the last one installed
     # wins. img2table needs `cv2.ximgproc`, which only the contrib wheels
-    # carry. After installing this extra, keep ONLY the contrib-headless wheel:
-    #   pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python
-    #   pip install --force-reinstall --no-deps opencv-contrib-python-headless
-    # read_tables() checks for `cv2.ximgproc` and prints the same fix.
+    # carry. After installing this extra, run scitex-cv tables repair-opencv.
     "opencv-contrib-python-headless",
     "pandas",
     "pymupdf",  # `scitex-cv tables read <pdf>` renders the page first
