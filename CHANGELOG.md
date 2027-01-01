@@ -5,7 +5,11 @@ All notable changes to `scitex-cv` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.3] — 2027-01-01
+
+### Fixed
+
+- Run `scitex-cv tables repair-opencv` after installing the tables extra to replace overlapping OpenCV wheels with one working headless build.
 
 ## [0.7.2] — 2027-01-01
 
