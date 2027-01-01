@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import warnings
 from importlib import metadata
 from importlib.util import find_spec
 from pathlib import Path
@@ -15,6 +16,7 @@ OPENCV_WHEELS = (
     HEADLESS_CONTRIB,
 )
 REPAIR_COMMAND = "scitex-cv tables repair-opencv"
+REPAIR_HINT = f"In a dedicated table-reading virtual environment, run: {REPAIR_COMMAND}"
 
 
 def _installed_opencv():
@@ -27,13 +29,26 @@ def _installed_opencv():
     return installed
 
 
-def check_opencv() -> None:
-    """Require working contrib support and reject overlapping pip wheels."""
+def _opencv_conflict() -> str | None:
     installed = _installed_opencv()
-    hint = f"In a dedicated table-reading virtual environment, run: {REPAIR_COMMAND}"
     if len(installed) > 1:
         names = ", ".join(installed)
-        raise ImportError(f"Multiple OpenCV wheels are installed: {names}. {hint}")
+        return f"Multiple OpenCV wheels are installed: {names}. {REPAIR_HINT}"
+    return None
+
+
+def warn_opencv_conflict() -> None:
+    """Warn about overlapping wheels using package metadata alone."""
+    conflict = _opencv_conflict()
+    if conflict:
+        warnings.warn(conflict, RuntimeWarning, stacklevel=2)
+
+
+def check_opencv() -> None:
+    """Require working contrib support and reject overlapping pip wheels."""
+    conflict = _opencv_conflict()
+    if conflict:
+        raise ImportError(conflict)
 
     try:
         import cv2
@@ -41,7 +56,7 @@ def check_opencv() -> None:
         cv2.ximgproc.niBlackThreshold
     except (ImportError, AttributeError) as error:
         raise ImportError(
-            f"Table detection needs cv2.ximgproc.niBlackThreshold. {hint}"
+            f"Table detection needs cv2.ximgproc.niBlackThreshold. {REPAIR_HINT}"
         ) from error
 
 
@@ -88,7 +103,7 @@ def repair_opencv() -> None:
         [
             *python,
             "-c",
-            "from scitex_cv._tables._opencv import check_opencv; check_opencv()",
+            "from scitex_cv._opencv import check_opencv; check_opencv()",
         ],
         check=True,
     )

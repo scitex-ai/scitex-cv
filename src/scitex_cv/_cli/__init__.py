@@ -109,7 +109,7 @@ def tables_repair_opencv():
     Example:
       $ scitex-cv tables repair-opencv
     """
-    from .._tables._opencv import HEADLESS_CONTRIB, repair_opencv
+    from .._opencv import HEADLESS_CONTRIB, repair_opencv
 
     try:
         repair_opencv()

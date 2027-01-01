@@ -5,6 +5,12 @@ All notable changes to `scitex-cv` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Importing the table API warns when OpenCV wheels overlap and shows the `scitex-cv tables repair-opencv` command.
+
 ## [0.7.3] — 2027-01-01
 
 ### Fixed
