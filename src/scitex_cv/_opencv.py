@@ -60,19 +60,32 @@ def check_opencv() -> None:
         ) from error
 
 
-def repair_opencv() -> None:
-    """Keep one working contrib-headless wheel in the current virtual environment."""
+def repair_opencv(*, system: bool = False) -> None:
+    """Keep one working contrib-headless wheel in the current Python prefix."""
+    outside_venv = sys.prefix == sys.base_prefix
+    if outside_venv and not system:
+        raise ValueError(
+            "Run this command inside a dedicated virtual environment. "
+            "For a disposable image, pass --system explicitly."
+        )
+
     prefix = Path(sys.prefix).resolve()
     installed = _installed_opencv()
-    if sys.prefix == sys.base_prefix or any(
+    if any(
         not Path(dist.locate_file("")).resolve().is_relative_to(prefix)
         for dist in installed.values()
     ):
-        raise ValueError("Run this command inside a dedicated virtual environment.")
+        raise ValueError("OpenCV wheels were found outside the current Python prefix.")
 
     python = [sys.executable, "-I"]
-    pip = [*python, "-m", "pip", "--require-virtualenv"]
+    pip = [*python, "-m", "pip"]
+    if not outside_venv:
+        pip.append("--require-virtualenv")
     if find_spec("pip") is None:
+        if outside_venv:
+            raise ValueError(
+                "Install pip in the image's Python before running --system."
+            )
         subprocess.run([*python, "-m", "ensurepip"], check=True)
 
     requirement = HEADLESS_CONTRIB
@@ -96,7 +109,9 @@ def repair_opencv() -> None:
         (replacement,) = Path(folder).glob("*.whl")
         if installed:
             subprocess.run([*pip, "uninstall", "-y", *installed], check=True)
-        subprocess.run([*pip, "install", "--no-deps", str(replacement)], check=True)
+        subprocess.run(
+            [*pip, "install", "--no-user", "--no-deps", str(replacement)], check=True
+        )
 
     # Check in a new interpreter so cv2 cannot come from a cached import.
     subprocess.run(

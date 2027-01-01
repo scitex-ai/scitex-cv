@@ -71,7 +71,9 @@ Example:
 )
 @click.option("--help-recursive", is_flag=True, help="Show help for all commands.")
 @click.option(
-    "--json", "as_json", is_flag=True,
+    "--json",
+    "as_json",
+    is_flag=True,
     help="Machine-readable output (subcommands take their own --json too).",
 )
 @click.version_option(_version(), "-V", "--version")
@@ -102,17 +104,23 @@ def tables():
 
 
 @tables.command("repair-opencv")
-def tables_repair_opencv():
-    """Replace overlapping OpenCV wheels in a dedicated virtual environment.
+@click.option(
+    "--system",
+    is_flag=True,
+    help="Allow repair outside a virtual environment during a disposable image build.",
+)
+def tables_repair_opencv(system: bool):
+    """Replace overlapping OpenCV wheels in the current Python environment.
 
     \b
     Example:
       $ scitex-cv tables repair-opencv
+      $ scitex-cv tables repair-opencv --system
     """
     from .._opencv import HEADLESS_CONTRIB, repair_opencv
 
     try:
-        repair_opencv()
+        repair_opencv(system=system)
     except ValueError as error:
         raise click.ClickException(str(error)) from error
     except subprocess.CalledProcessError as error:
@@ -409,7 +417,9 @@ def skills_get(name, as_json):
     """
     path = _skills_root() / (name if name.endswith(".md") else f"{name}.md")
     if not path.is_file():
-        raise click.ClickException(f"no skill page {name!r}; see `scitex-cv skills list`")
+        raise click.ClickException(
+            f"no skill page {name!r}; see `scitex-cv skills list`"
+        )
     text = path.read_text(encoding="utf-8")
     if as_json:
         click.echo(json.dumps({"name": path.stem, "content": text}, ensure_ascii=False))
