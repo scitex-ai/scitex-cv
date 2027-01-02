@@ -7,6 +7,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.1] — 2027-01-02
+
+### Added
+
+- Pick a film from the project's MP4 list in the hosted review page.
+
+### Fixed
+
+- The hosted page streams films as they are read and sends at most 4 MiB per range request.
+- Hosted notes use the project's usual file permissions when saved.
+
 ## [0.8.0] — 2027-01-02
 
 ### Added
