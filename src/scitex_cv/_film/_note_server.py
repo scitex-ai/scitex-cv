@@ -18,6 +18,7 @@ _ASSET_TYPES = {
     "/film-notes.css": "text/css; charset=utf-8",
     "/film-notes.js": "text/javascript; charset=utf-8",
     "/film-notes-strings.js": "text/javascript; charset=utf-8",
+    "/film-notes-viewport.js": "text/javascript; charset=utf-8",
 }
 
 
@@ -100,6 +101,7 @@ class _FilmNotesHandler(BaseHTTPRequestHandler):
                     css="/film-notes.css",
                     script="/film-notes.js",
                     strings="/film-notes-strings.js",
+                    viewport_script="/film-notes-viewport.js",
                     video="/video",
                     notes="/notes",
                     title=self.server.film.name,

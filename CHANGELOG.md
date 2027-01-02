@@ -7,6 +7,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.2] — 2027-01-02
+
+### Fixed
+
+- On phones, the film takes about a third of the screen so the memo box and first notes are visible. When the keyboard opens, the film and memo box stay above it.
+
 ## [0.8.1] — 2027-01-02
 
 ### Added

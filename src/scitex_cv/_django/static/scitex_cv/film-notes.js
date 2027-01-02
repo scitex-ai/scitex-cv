@@ -141,7 +141,9 @@ function saveDraft() {
 function rememberedAuthor() {
   try {
     const prefix = authorCookie + "=";
-    const entry = document.cookie.split("; ").find((item) => item.startsWith(prefix));
+    const entry = document.cookie
+      .split("; ")
+      .find((item) => item.startsWith(prefix));
     return entry ? decodeURIComponent(entry.slice(prefix.length)) : "";
   } catch {
     return "";
@@ -153,8 +155,11 @@ function rememberAuthor() {
   const name = author.value.trim();
   try {
     document.cookie =
-      authorCookie + "=" + encodeURIComponent(name) +
-      "; Path=/; SameSite=Strict; Max-Age=" + (name ? 31536000 : 0);
+      authorCookie +
+      "=" +
+      encodeURIComponent(name) +
+      "; Path=/; SameSite=Strict; Max-Age=" +
+      (name ? 31536000 : 0);
   } catch {}
 }
 
@@ -371,7 +376,9 @@ if (!source) {
     picker.hidden = false;
   } else {
     const message = get("pickerStatus");
-    message.dataset.word = picker.elements.project.value ? "noFilms" : "chooseProject";
+    message.dataset.word = picker.elements.project.value
+      ? "noFilms"
+      : "chooseProject";
     message.textContent = label(message.dataset.word);
     message.hidden = false;
   }
@@ -381,8 +388,11 @@ if (!source) {
   chooseAnother.hidden = !chooseAnother.getAttribute("href");
   get("filmTitle").textContent = title;
   editor.hidden = !writable;
+  trackReviewViewport(root, editor);
   get("authorLabel").hidden = Boolean(fixedAuthor);
-  author.value = fixedAuthor || (location.hostname === "127.0.0.1" ? rememberedAuthor() : "");
+  author.value =
+    fixedAuthor ||
+    (location.hostname === "127.0.0.1" ? rememberedAuthor() : "");
   author.required = !fixedAuthor;
   video.src = source;
   video.addEventListener("loadedmetadata", () => {

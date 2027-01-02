@@ -196,7 +196,22 @@ select:focus-visible {
   margin: 0;
   padding: 4rem 1rem 0;
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+  #review {
+    height: var(--review-visible-height, 100dvh);
+  }
+  #player {
+    overflow: hidden;
+  }
+  #picture {
+    flex: 0 0 33%;
+    min-height: 0;
+  }
+  .transport,
+  #editor,
+  .details {
+    flex: 0 0 auto;
+  }
   .transport,
   #editor,
   .details {
@@ -207,9 +222,31 @@ select:focus-visible {
     flex-basis: 100%;
   }
   #notes {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
     margin-inline: 0.45rem;
   }
   .language {
     font-size: 0.85rem;
+  }
+  #review[data-keyboard] {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--review-visible-top, 0px);
+  }
+  #review[data-keyboard] #picture {
+    flex-basis: 30%;
+  }
+  #review[data-keyboard] #markers {
+    max-height: 1.75rem;
+  }
+  #review[data-keyboard] textarea {
+    height: clamp(
+      2.25rem,
+      calc(var(--review-visible-height, 100dvh) * 0.14),
+      3.5rem
+    );
+    resize: none;
   }
 }
