@@ -12,7 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - On phones, the film takes about a third of the screen so the memo box and first notes are visible. When the keyboard opens, the film and memo box stay above it.
-- The language selector sits beside the filename, and the seek bar shows numbered notes across the full width.
+- The language selector sits beside the filename, and the seek bar shows numbered notes across the full width. Nearby marks stay tappable and crowded groups cycle through their memos.
 
 - The project film list skips hidden folders and `node_modules` and says when it stops after checking 20,000 files and folders.
 

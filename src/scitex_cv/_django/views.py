@@ -89,6 +89,7 @@ def index(request):
         "script": static("scitex_cv/film-notes.js"),
         "strings": static("scitex_cv/film-notes-strings.js"),
         "viewport_script": static("scitex_cv/film-notes-viewport.js"),
+        "markers_script": static("scitex_cv/film-notes-markers.js"),
         "language": "ja" if (get_language() or "").startswith("ja") else "en",
     }
     name = request.GET.get("film", "")

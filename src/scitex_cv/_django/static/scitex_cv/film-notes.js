@@ -26,6 +26,7 @@ let point = null;
 let writingAt = null;
 let editing = null;
 let draftId = null;
+let selectedNote = null;
 let resume = false;
 let saving = false;
 let status = "";
@@ -227,18 +228,41 @@ function node(tag, text, action, className) {
 
 function drawMarkers() {
   markers.replaceChildren();
-  if (!Number.isFinite(video.duration) || video.duration <= 0) return;
-  for (const [index, note] of data.notes.entries()) {
-    const fraction = Math.min(1, note.t_start / video.duration);
-    const number = String(index + 1);
-    const marker = node("button", number, () => {
-      if (releaseEmptyDraft()) jump(note);
-    });
-    marker.style.left = fraction * 100 + "%";
-    marker.title = label("note") + " " + number + " · " + clock(note.t_start);
-    marker.setAttribute("aria-label", marker.title);
+  const width = markers.clientWidth;
+  if (!Number.isFinite(video.duration) || video.duration <= 0 || width <= 0) return;
+  for (const { x, entries, target } of memoMarkerPositions(data.notes, video.duration, width)) {
+    const grouped = entries.length > 1;
+    const text = grouped ? label("memoCount").replace("{count}", entries.length) : entries[0].number;
+    let next = 0;
+    const marker = node("button", text, () => {
+      if (!releaseEmptyDraft()) return;
+      const entry = entries[next];
+      openMarkerNote(entry);
+      next = (next + 1) % entries.length;
+      describeNext();
+    }, grouped ? "memo-group" : "");
+    function describeNext() {
+      const { number, note } = entries[next];
+      const description = label("note") + " " + number + " · " + clock(note.t_start);
+      marker.title = grouped ? text + " · " + description : description;
+      marker.setAttribute("aria-label", marker.title);
+    }
+    marker.style.left = x + "px";
+    describeNext();
+    if (Math.abs(x - target) >= 1) markers.append(memoMarkerStem(x, target, width));
     markers.append(marker);
   }
+}
+
+function openMarkerNote({ note, number }) {
+  selectedNote = note.id;
+  jump(note);
+  draw();
+  const row = timeline.children[number - 1];
+  const listBounds = timeline.getBoundingClientRect();
+  const rowBounds = row.getBoundingClientRect();
+  if (rowBounds.top < listBounds.top) timeline.scrollTop += rowBounds.top - listBounds.top;
+  else if (rowBounds.bottom > listBounds.bottom) timeline.scrollTop += rowBounds.bottom - listBounds.bottom;
 }
 
 function draw() {
@@ -258,6 +282,7 @@ function draw() {
   timeline.replaceChildren();
   for (const note of data.notes) {
     const row = node("li", "");
+    if (note.id === selectedNote) row.setAttribute("aria-current", "true");
     row.append(
       node("button", clock(note.t_start), () => {
         if (releaseEmptyDraft()) jump(note);
@@ -401,6 +426,13 @@ if (!source) {
   video.addEventListener("timeupdate", tick);
   video.addEventListener("play", draw);
   video.addEventListener("durationchange", drawMarkers);
+  let markerWidth = markers.clientWidth;
+  const markerResize = new ResizeObserver(() => {
+    if (markers.clientWidth === markerWidth) return;
+    markerWidth = markers.clientWidth;
+    drawMarkers();
+  });
+  markerResize.observe(markers.parentElement);
   video.addEventListener("pause", draw);
   seek.addEventListener("input", () => {
     const time = Number(seek.value);
