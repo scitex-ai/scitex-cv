@@ -65,3 +65,50 @@ def test_check_opencv_rejects_overlapping_distributions(tmp_path):
 
     # Assert
     assert "Multiple OpenCV wheels are installed" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("statement", "wheels", "expected"),
+    [
+        ("import scitex_cv", ("opencv-python", "opencv-python-headless"), []),
+        ("from scitex_cv import read_tables", ("opencv-python-headless",), []),
+        (
+            "from scitex_cv import read_tables",
+            ("opencv-python", "opencv-python-headless"),
+            [
+                "Multiple OpenCV wheels are installed: opencv-python, "
+                "opencv-python-headless. In a dedicated table-reading virtual "
+                "environment, run: scitex-cv tables repair-opencv"
+            ],
+        ),
+    ],
+)
+def test_table_import_warns_about_overlapping_opencv(statement, wheels, expected):
+    # Arrange
+    probe = f"""
+from importlib import metadata
+from unittest.mock import patch
+import warnings
+
+wheels = {wheels!r}
+
+def find_wheel(name):
+    if name in wheels:
+        return object()
+    raise metadata.PackageNotFoundError(name)
+
+with patch.object(metadata, "distribution", side_effect=find_wheel):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", RuntimeWarning)
+        {statement}
+    for warning in caught:
+        print(warning.message)
+"""
+
+    # Act
+    result = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, check=True
+    )
+
+    # Assert
+    assert result.stdout.splitlines() == expected

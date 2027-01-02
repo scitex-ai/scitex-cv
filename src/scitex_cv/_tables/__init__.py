@@ -15,6 +15,7 @@ Heavy dependencies (onnxruntime, rapidocr, rapid-table, img2table) are
 imported only when a table is actually read.
 """
 
+from .._opencv import warn_opencv_conflict
 from ._checks import check_grid, count_header_rows, is_numeric, parse_number
 from ._models import (
     ENV_MODELS_DIR,
@@ -27,6 +28,8 @@ from ._models import (
 from ._read import ENGINES, read_tables
 from ._types import Cell, Table
 from ._vlm import VLM_TABLE_PROMPT
+
+warn_opencv_conflict()
 
 TableCell = Cell  # public name at the package top level
 
