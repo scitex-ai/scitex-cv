@@ -118,7 +118,23 @@ def test_project_film_list_includes_nested_files_and_skips_links(workspace):
     films = project_films(project)
 
     # Assert
-    assert films == ["media/film.mp4", "opening.MP4"]
+    assert films == (["media/film.mp4", "opening.MP4"], False)
+
+
+def test_project_film_list_skips_hidden_folders_and_node_modules(workspace):
+    # Arrange
+    from scitex_cv._django._files import project_films
+
+    project, folder, _ = workspace
+    for ignored in (project / ".git", folder / ".cache", folder / "node_modules"):
+        ignored.mkdir()
+        (ignored / "hidden.mp4").touch()
+
+    # Act
+    films = project_films(project)
+
+    # Assert
+    assert films == (["media/film.mp4"], False)
 
 
 def test_hosted_save_applies_project_permissions_to_legacy_sidecar(workspace):
