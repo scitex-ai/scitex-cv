@@ -45,6 +45,7 @@ CROSS_PACKAGE_IMPORTS = [
     'scitex_config._ecosystem',
     'scitex_dev._cli._completion',
     'scitex_sdk',
+    'scitex_sdk.files_below',
     'scitex_sdk.host',
 ]
 # ===== END AUTO-GENERATED =====

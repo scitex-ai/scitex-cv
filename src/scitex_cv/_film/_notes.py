@@ -6,13 +6,15 @@ import hashlib
 import json
 import math
 import os
+from collections import OrderedDict
 from contextlib import contextmanager
-from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 
 _lock = Lock()
+_digest_lock = Lock()
+_digests = OrderedDict()
 MAX_NOTE_BYTES = 64 * 1024
 
 
@@ -23,18 +25,28 @@ def notes_path(film: str | Path) -> Path:
 
 def film_version(film: str | Path) -> str:
     """Identify the video contents independently of its name and path."""
-    path = Path(film).resolve(strict=True)
-    stat = path.stat()
-    return _digest(path, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    with Path(film).open("rb") as source:
+        return stream_version(source)
 
 
-@lru_cache(maxsize=32)
-def _digest(path, _inode, _size, _mtime, _ctime):
+def stream_version(source):
+    """Hash an already open film and cache by the identity of its handle."""
+    info = os.fstat(source.fileno())
+    key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    with _digest_lock:
+        if key in _digests:
+            _digests.move_to_end(key)
+            return _digests[key]
     digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    source.seek(0)
+    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+        digest.update(chunk)
+    version = digest.hexdigest()
+    with _digest_lock:
+        _digests[key] = version
+        if len(_digests) > 32:
+            _digests.popitem(last=False)
+    return version
 
 
 def read_records(path: Path) -> list[dict]:
@@ -43,9 +55,14 @@ def read_records(path: Path) -> list[dict]:
         if path.is_symlink():
             raise ValueError("A film notes sidecar cannot be a symbolic link.")
         with path.open(encoding="utf-8") as source:
-            records = json.load(source)
+            return decode_records(source, path)
     except FileNotFoundError:
         return []
+
+
+def decode_records(source, path):
+    """Validate and parse an already open notes sidecar."""
+    records = json.load(source)
     if not isinstance(records, list) or any(
         not isinstance(record, dict) for record in records
     ):
@@ -104,10 +121,17 @@ def _locked_directory(path):
             return
         import fcntl
 
-        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        fd = (
+            os.dup(path)
+            if isinstance(path, int)
+            else os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        )
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
-            yield
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
 
@@ -118,7 +142,11 @@ class NoteConflict(ValueError):
 
 def current_records(film, version):
     """Return the editable notes for this version and a count of older notes."""
-    records = read_records(notes_path(film))
+    return records_for_version(read_records(notes_path(film)), version)
+
+
+def records_for_version(records, version):
+    """Select and sort the notes for the current film contents."""
     current = [record for record in records if record.get("version") == version]
     current.sort(key=lambda record: (record["t_start"], record["id"]))
     return {"notes": current, "older": len(records) - len(current), "version": version}
@@ -126,6 +154,20 @@ def current_records(film, version):
 
 def change_record(film, change, *, by=None, before_write=None):
     """Apply a versioned edit to one note without overwriting other edits."""
+    path = notes_path(film)
+    with _locked_directory(path.parent):
+        return apply_change(
+            change,
+            film_version(film),
+            lambda: read_records(path),
+            lambda records: write_records(path, records),
+            by=by,
+            before_write=before_write,
+        )
+
+
+def apply_change(change, version, read, write, *, by=None, before_write=None):
+    """Update notes while the storage directory is locked."""
     if not isinstance(change, dict):
         raise ValueError("A film note change must be an object.")
     key, revision = change.get("id"), change.get("rev")
@@ -141,45 +183,40 @@ def change_record(film, change, *, by=None, before_write=None):
     else:
         note = None
 
-    path = notes_path(film)
-    with _locked_directory(path.parent):
-        version = film_version(film)
-        if change.get("version") != version:
-            raise NoteConflict("The film changed. Reopen it before editing notes.")
-        records = read_records(path)
-        old = next(
-            (
-                item
-                for item in records
-                if item.get("id") == key and item.get("version") == version
-            ),
-            None,
-        )
-        if note is not None and old is not None:
-            note["by"] = old["by"]
-        updated = (
-            {**note, "id": key, "rev": revision + 1, "version": version}
-            if note is not None
-            else None
-        )
-        if updated is not None and updated == old:
-            return current_records(film, version)
-        if (old["rev"] if old is not None else 0) != revision:
-            raise NoteConflict(
-                "Someone edited this note. Reload it before editing again."
-            )
-        if old is not None:
-            records.remove(old)
-        if updated is not None:
-            records.append(updated)
-        if before_write is not None:
-            size = len(_encode(records).encode("utf-8"))
-            before_write(size)
-        write_records(path, records)
-        return current_records(film, version)
+    if change.get("version") != version:
+        raise NoteConflict("The film changed. Reopen it before editing notes.")
+    records = read()
+    old = next(
+        (
+            item
+            for item in records
+            if item.get("id") == key and item.get("version") == version
+        ),
+        None,
+    )
+    if note is not None and old is not None:
+        note["by"] = old["by"]
+    updated = (
+        {**note, "id": key, "rev": revision + 1, "version": version}
+        if note is not None
+        else None
+    )
+    if updated is not None and updated == old:
+        return records_for_version(records, version)
+    if (old["rev"] if old is not None else 0) != revision:
+        raise NoteConflict("Someone edited this note. Reload it before editing again.")
+    if old is not None:
+        records.remove(old)
+    if updated is not None:
+        records.append(updated)
+    if before_write is not None:
+        size = len(encode_records(records).encode("utf-8"))
+        before_write(size)
+    write(records)
+    return records_for_version(records, version)
 
 
-def _encode(records):
+def encode_records(records):
     return json.dumps(records, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
 
 
@@ -190,7 +227,7 @@ def write_records(path: Path, records: list[dict]) -> None:
     ) as temporary:
         temporary_path = Path(temporary.name)
         try:
-            temporary.write(_encode(records))
+            temporary.write(encode_records(records))
             temporary.close()
             os.replace(temporary_path, path)
         finally:

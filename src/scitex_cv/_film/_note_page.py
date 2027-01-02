@@ -61,10 +61,15 @@ def video_range(header, total):
 def video_chunks(path, start, end):
     """Stream the requested part of a film in bounded chunks."""
     with path.open("rb") as source:
-        source.seek(start)
-        while start < end:
-            block = source.read(min(end - start, 256 * 1024))
-            if not block:
-                break
-            start += len(block)
-            yield block
+        yield from stream_chunks(source, start, end)
+
+
+def stream_chunks(source, start, end):
+    """Stream a byte range from an already opened film."""
+    source.seek(start)
+    while start < end:
+        block = source.read(min(end - start, 256 * 1024))
+        if not block:
+            break
+        start += len(block)
+        yield block

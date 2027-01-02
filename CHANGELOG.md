@@ -15,6 +15,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Run `scitex-cv export-notes FILM.mp4 OUTPUT_DIR` to share the notes and a still for each note, with the pin drawn where you placed it.
 - SciTeX hosts can open the same review page as an app with `scitex-cv[app]`.
 
+### Fixed
+
+- The hosted review page refuses links in project paths when opening films or notes.
+
 ## [0.7.4] — 2027-01-01
 
 ### Fixed
