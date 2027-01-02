@@ -29,13 +29,15 @@
       <div id="pin" hidden></div>
     </div>
     <div class="transport">
-      <button type="button" id="play" data-word="play"></button>
-      <output id="time">0:00</output>
       <div class="seek-track">
         <input type="range" id="seek" min="0" max="0" step="any" value="0" data-label="seek">
         <div id="markers"></div>
       </div>
-      <button type="button" id="fullscreen" data-word="fullscreen"></button>
+      <div class="playback">
+        <button type="button" id="play" data-word="play"></button>
+        <output id="time">0:00</output>
+        <button type="button" id="fullscreen" data-word="fullscreen"></button>
+      </div>
     </div>
     <form id="editor" hidden>
       <textarea id="note" rows="2" maxlength="8000" data-label="note" data-placeholder="hint"></textarea>
@@ -44,16 +46,18 @@
       <button type="button" id="cancel" data-word="cancel"></button>
     </form>
     <div class="details">
-      <strong id="filmTitle"></strong>
-      <a id="chooseAnother" href="$picker_url" data-word="chooseAnother" hidden></a>
+      <div class="film-meta">
+        <strong id="filmTitle"></strong>
+        <a id="chooseAnother" href="$picker_url" hidden></a>
+        <label class="language"><span data-word="language"></span>
+          <select id="language"><option value="en">English</option><option value="ja">日本語</option></select>
+        </label>
+      </div>
       <span id="older"></span>
       <span id="status" role="status"></span>
     </div>
     <ol id="notes"></ol>
   </section>
-  <label class="language"><span data-word="language"></span>
-    <select id="language"><option value="en">English</option><option value="ja">日本語</option></select>
-  </label>
 </main>
 </body>
 </html>

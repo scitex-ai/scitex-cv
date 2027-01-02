@@ -60,9 +60,18 @@ video {
   gap: 0.5rem;
   padding: 0.4rem 1rem;
 }
-.seek-track {
-  flex: 1;
-  min-width: 4rem;
+.transport {
+  display: grid;
+  gap: 0.15rem;
+  padding-block: 0.25rem;
+}
+.playback {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+#fullscreen {
+  margin-inline-start: auto;
 }
 #seek {
   display: block;
@@ -71,24 +80,26 @@ video {
   accent-color: #194c70;
 }
 #markers {
-  max-height: 3.75rem;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-.marker-lane {
   position: relative;
-  height: 1.75rem;
+  height: 1.35rem;
   margin: 0 1rem;
 }
-.marker-lane button {
+#markers:empty {
+  display: none;
+}
+#markers button {
   position: absolute;
-  bottom: 0.15rem;
+  top: 0;
   transform: translateX(-50%);
   width: 2rem;
-  min-height: 1.5rem;
+  min-height: 1.25rem;
   padding: 0;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#markers button:is(:hover, :focus-visible) {
+  z-index: 1;
 }
 #time {
   font-variant-numeric: tabular-nums;
@@ -141,8 +152,23 @@ select:focus-visible {
   width: 8rem;
 }
 .details {
-  padding-right: 10rem;
   overflow-wrap: anywhere;
+}
+.film-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-basis: 100%;
+}
+.film-meta > :is(strong, a) {
+  flex: 1;
+  min-width: 0;
+}
+#chooseAnother::after {
+  content: " ▾";
+}
+.details span:empty {
+  display: none;
 }
 #status {
   color: #344f68;
@@ -151,12 +177,18 @@ select:focus-visible {
   color: #943816;
 }
 .language {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+}
+.language select {
+  padding: 0.12rem 0.3rem;
+}
+#review > .language {
   position: absolute;
   top: 0.65rem;
   right: 0.7rem;
-  background: #f6f8fa;
-  padding: 0.2rem 0.35rem;
-  border-radius: 0.4rem;
 }
 #notes {
   max-height: 18vh;
@@ -218,6 +250,9 @@ select:focus-visible {
     padding-left: 0.45rem;
     padding-right: 0.45rem;
   }
+  .transport {
+    padding-block: 0.125rem;
+  }
   #editor textarea {
     flex-basis: 100%;
   }
@@ -227,9 +262,6 @@ select:focus-visible {
     max-height: none;
     margin-inline: 0.45rem;
   }
-  .language {
-    font-size: 0.85rem;
-  }
   #review[data-keyboard] {
     position: fixed;
     inset-inline: 0;
@@ -237,9 +269,6 @@ select:focus-visible {
   }
   #review[data-keyboard] #picture {
     flex-basis: 30%;
-  }
-  #review[data-keyboard] #markers {
-    max-height: 1.75rem;
   }
   #review[data-keyboard] textarea {
     height: clamp(

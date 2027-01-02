@@ -228,19 +228,8 @@ function node(tag, text, action, className) {
 function drawMarkers() {
   markers.replaceChildren();
   if (!Number.isFinite(video.duration) || video.duration <= 0) return;
-  const gap = Number.parseFloat(getComputedStyle(markers).fontSize) * 2;
-  const width = Math.max(0, markers.clientWidth - gap);
-  const lanes = [];
   for (const [index, note] of data.notes.entries()) {
     const fraction = Math.min(1, note.t_start / video.duration);
-    const position = width * fraction;
-    let lane = lanes.find((item) => position - item.last >= gap);
-    if (!lane) {
-      lane = { row: node("div", "", null, "marker-lane"), last: 0 };
-      lanes.push(lane);
-      markers.append(lane.row);
-    }
-    lane.last = position;
     const number = String(index + 1);
     const marker = node("button", number, () => {
       if (releaseEmptyDraft()) jump(note);
@@ -248,11 +237,17 @@ function drawMarkers() {
     marker.style.left = fraction * 100 + "%";
     marker.title = label("note") + " " + number + " · " + clock(note.t_start);
     marker.setAttribute("aria-label", marker.title);
-    lane.row.append(marker);
+    markers.append(marker);
   }
 }
 
 function draw() {
+  const chooseAnother = get("chooseAnother");
+  chooseAnother.setAttribute(
+    "aria-label",
+    title + " · " + label("chooseAnother"),
+  );
+  chooseAnother.title = label("chooseAnother");
   get("play").textContent = label(video.paused ? "play" : "pause");
   get("fullscreen").textContent = label(
     document.fullscreenElement ? "exit" : "fullscreen",
@@ -371,6 +366,7 @@ get("language").addEventListener("change", (event) => {
 translate();
 
 if (!source) {
+  root.prepend(get("language").closest("label"));
   const picker = get("picker");
   if (picker.elements.film.options.length > 1) {
     picker.hidden = false;
@@ -386,7 +382,9 @@ if (!source) {
   get("player").hidden = false;
   const chooseAnother = get("chooseAnother");
   chooseAnother.hidden = !chooseAnother.getAttribute("href");
+  chooseAnother.textContent = title;
   get("filmTitle").textContent = title;
+  get("filmTitle").hidden = !chooseAnother.hidden;
   editor.hidden = !writable;
   trackReviewViewport(root, editor);
   get("authorLabel").hidden = Boolean(fixedAuthor);
@@ -412,7 +410,6 @@ if (!source) {
   });
   get("picture").addEventListener("click", pinAt);
   new ResizeObserver(showPin).observe(video);
-  new ResizeObserver(drawMarkers).observe(seek);
   get("play").addEventListener("click", () => {
     if (video.paused) {
       releaseEmptyDraft();
