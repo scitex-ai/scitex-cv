@@ -181,8 +181,12 @@ the current film version. Give that directory to the agent reviewing the film.
 Export requires FFmpeg or the `film` extra. In Python, use
 `scitex_cv.export_film_notes("review.mp4", "review-notes")`.
 SciTeX hosts can mount the `film-notes` entry point from `scitex-cv[app]`.
-On a host, choose an MP4 from the project list. The notes file follows the
-project folder's usual file permissions.
+On a host, open a film from the project list. The list shows its length and the
+number of open memos saved beside it, including memos for earlier film versions.
+Set a display name in `review.film.json` beside `review.mp4`, for example
+`{"title": "Microscope review"}`. Files named `review_v01_ja.mp4` and
+`review_v01_en.mp4` share one row. Signed-in reviewers can delete their own memos
+after confirming. The notes file follows the project folder's usual permissions.
 
 ## Environment Variables
 

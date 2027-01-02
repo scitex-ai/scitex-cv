@@ -10,6 +10,7 @@ const {
   title,
 } = root.dataset;
 const writable = root.dataset.writable === "yes";
+const canDelete = root.dataset.canDelete === "yes";
 const video = root.querySelector("video");
 const editor = get("editor");
 const input = get("note");
@@ -21,6 +22,13 @@ const authorCookie = "scitex_cv_film_notes_author";
 const timeline = get("notes");
 const draftKey = "scitex-cv-film-notes:" + endpoint;
 let language = document.documentElement.lang.startsWith("ja") ? "ja" : "en";
+const languageKey = "scitex-cv-film-language";
+try {
+  const remembered = sessionStorage.getItem(languageKey);
+  if (remembered === "ja" || remembered === "en") language = remembered;
+} catch {
+  // The host may block browser storage in an embedded page.
+}
 let data = { notes: [], version: "", older: 0 };
 let point = null;
 let writingAt = null;
@@ -54,6 +62,15 @@ function translate() {
   }
   for (const element of root.querySelectorAll("[data-label]")) {
     element.setAttribute("aria-label", label(element.dataset.label));
+  }
+  for (const count of root.querySelectorAll("[data-open-count]")) {
+    const value = Number(count.dataset.openCount);
+    count.textContent = label(value === 1 ? "oneOpen" : "manyOpen").replace("{count}", value);
+  }
+  for (const row of root.querySelectorAll(".film-choice")) {
+    const links = Array.from(row.querySelectorAll(".film-link"));
+    const active = links.find((link) => link.dataset.edition === language) ?? links[0];
+    for (const link of links) link.hidden = link !== active;
   }
   input.placeholder = label(input.dataset.placeholder);
   showStatus(status, error);
@@ -304,6 +321,11 @@ function draw() {
         }),
       );
     }
+    if (canDelete && note.by === fixedAuthor) {
+      row.append(node("button", label("deleteMemo"), () => {
+        if (!saving && window.confirm(label("confirmDelete"))) change(null, note, false);
+      }));
+    }
     timeline.append(row);
   }
 }
@@ -347,6 +369,7 @@ async function change(note, previous, fromEditor) {
     }
     if (!response.ok) throw Error("save failed");
     data = await response.json();
+    if (note === null && editing?.id === id) clearDraft();
     if (fromEditor) {
       clearDraft();
       if (resume) video.play().catch(() => {});
@@ -354,9 +377,9 @@ async function change(note, previous, fromEditor) {
     }
     draw();
     drawMarkers();
-    showStatus("saved");
+    showStatus(note === null ? "deleted" : "saved");
   } catch {
-    showStatus("failed", true);
+    showStatus(note === null ? "deleteFailed" : "failed", true);
   } finally {
     saving = false;
     get("save").disabled = false;
@@ -386,23 +409,17 @@ function submit(event) {
 
 get("language").addEventListener("change", (event) => {
   language = event.target.value;
+  try {
+    sessionStorage.setItem(languageKey, language);
+  } catch {
+    // The language still applies to the open page.
+  }
   translate();
 });
 translate();
 
 if (!source) {
-  root.prepend(get("language").closest("label"));
-  const picker = get("picker");
-  picker.hidden = picker.elements.film.options.length <= 1;
-  const truncated = picker.dataset.scanTruncated === "yes";
-  if (truncated || picker.hidden) {
-    const message = get("pickerStatus");
-    message.dataset.word = "chooseProject";
-    if (truncated) message.dataset.word = "scanTruncated";
-    else if (picker.elements.project.value) message.dataset.word = "noFilms";
-    message.textContent = label(message.dataset.word);
-    message.hidden = false;
-  }
+  get("pickerHeading").append(get("language").closest("label"));
 } else {
   get("player").hidden = false;
   const chooseAnother = get("chooseAnother");

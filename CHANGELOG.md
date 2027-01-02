@@ -7,6 +7,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.3] — 2027-01-02
+
+### Added
+
+- The hosted film picker opens films with one tap and shows the duration and open memo count. Japanese and English editions share a row.
+- Signed-in reviewers can delete their own memos after confirming.
+
 ## [0.8.2] — 2027-01-02
 
 ### Fixed

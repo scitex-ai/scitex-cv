@@ -28,8 +28,9 @@ except ImportError as exc:
     raise ImportError("Install scitex-cv[app] with Python 3.10 or newer.") from exc
 
 from .._film._note_page import page, stream_chunks, video_range
-from .._film._notes import MAX_NOTE_BYTES, NoteConflict
-from ._files import open_project_film, project_films
+from .._film._notes import MAX_NOTE_BYTES, NoteConflict, NoteDeleteDenied
+from ._files import describe_films, open_project_film, project_films
+from ._film_list import group_films
 
 _MAX_VIDEO_RANGE = 4 * 1024 * 1024
 
@@ -45,6 +46,8 @@ def _guard(view):
             return JsonResponse({"error": "Project access is unavailable."}, status=503)
         except FileNotFoundError as exc:
             raise Http404("Film not found.") from exc
+        except NoteDeleteDenied as exc:
+            return JsonResponse({"error": str(exc)}, status=403)
         except NoteConflict as exc:
             return JsonResponse({"error": str(exc)}, status=409)
         except ValueError as exc:
@@ -99,10 +102,10 @@ def index(request):
         if name or request.GET.get("project"):
             raise
         return HttpResponse(page(**options))
-    options["project"] = access.id
+    picker_url = request.path + "?" + urlencode({"project": access.id})
     if name:
         with open_project_film(access.root, name) as film:
-            title = film.name
+            title = film.display_title(name)
         query = urlencode({"project": access.id, "film": name})
         prefix = request.path.rstrip("/") + "/"
         options.update(
@@ -112,10 +115,15 @@ def index(request):
             author=user.get_username(),
             csrf=get_token(request),
             writable=access.can_write,
-            picker_url=request.path + "?" + urlencode({"project": access.id}),
+            can_delete=access.can_write,
+            picker_url=picker_url,
         )
     else:
-        options["films"], options["scan_truncated"] = project_films(access.root)
+        names, options["scan_truncated"] = project_films(access.root)
+        films = describe_films(access.root, names)
+        for film in films:
+            film["url"] = picker_url + "&" + urlencode({"film": film["name"]})
+        options.update(films=list(group_films(films)), picker_url=picker_url)
     return HttpResponse(page(**options))
 
 
@@ -170,8 +178,11 @@ def notes(request):
     def admit(size):
         require_storage_write(request, access, incoming_sizes=[size])
 
+    user = authenticated_user(request)
+    if not getattr(user, "is_authenticated", False):
+        return JsonResponse({"error": "Authentication required."}, status=401)
     with open_project_film(access.root, name) as film:
         result = film.change(
-            json.loads(body), by=request.user.get_username(), before_write=admit
+            json.loads(body), by=user.get_username(), before_write=admit
         )
     return JsonResponse(result)
