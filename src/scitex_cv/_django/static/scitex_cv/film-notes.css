@@ -52,8 +52,7 @@ video {
 }
 .transport,
 #editor,
-.details,
-#picker {
+.details {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -198,11 +197,6 @@ select:focus-visible {
 .language select {
   padding: 0.12rem 0.3rem;
 }
-#review > .language {
-  position: absolute;
-  top: 0.65rem;
-  right: 0.7rem;
-}
 #notes {
   max-height: 18vh;
   overflow-y: auto;
@@ -235,17 +229,86 @@ select:focus-visible {
   overflow-wrap: anywhere;
 }
 #picker {
-  padding-top: 4rem;
+  padding: 1rem clamp(0.75rem, 4vw, 2rem);
+  max-width: 88rem;
+  margin: auto;
 }
-#picker select {
-  max-width: min(32rem, 85vw);
+#pickerHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+#pickerHeading h1 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+#filmList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.film-choice {
+  position: relative;
+  min-height: 48px;
+  border: 1px solid #c6d3de;
+  border-radius: 0.5rem;
+  background: white;
+}
+.film-link {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.film-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.film-link:is(:focus-visible, :hover) strong {
+  text-decoration: underline;
+}
+.film-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  font-size: 0.85rem;
+  color: #38526a;
+}
+.film-editions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0.75rem 0.625rem;
+}
+.film-editions a {
+  position: relative;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid #b5c7d5;
+  border-radius: 0.35rem;
+  color: #194c70;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.film-editions a:is(:focus-visible, :hover) {
+  background: #e9f3fa;
 }
 #pickerStatus {
-  margin: 0;
-  padding: 4rem 1rem 0;
+  margin: 0.75rem 0 0;
 }
-#picker:not([hidden]) + #pickerStatus {
-  padding-top: 0.75rem;
+@media (min-width: 720px) {
+  #filmList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
   #review {

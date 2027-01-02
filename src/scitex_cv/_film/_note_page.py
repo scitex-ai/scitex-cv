@@ -24,8 +24,8 @@ def page(
     author="",
     csrf="",
     writable=True,
+    can_delete=False,
     language="en",
-    project="",
     films=(),
     scan_truncated=False,
     picker_url="",
@@ -43,17 +43,58 @@ def page(
         "author": author,
         "csrf": csrf,
         "writable": "yes" if writable else "no",
+        "can_delete": "yes" if can_delete else "no",
         "language": language,
-        "project": project,
         "picker_url": picker_url,
-        "scan_truncated": "yes" if scan_truncated else "no",
     }
     markup = {key: escape(value, quote=True) for key, value in values.items()}
-    markup["film_options"] = "".join(
-        f'<option value="{name}">{name}</option>'
-        for name in (escape(film) for film in films)
+    markup["film_rows"] = "".join(_film_row(group, language) for group in films)
+    markup["picker_hidden"] = "hidden" if video else ""
+    status = ""
+    if not video:
+        if scan_truncated:
+            status = "scanTruncated"
+        elif not films:
+            status = "noFilms" if picker_url else "chooseProject"
+    markup["picker_status"] = (
+        f'<p id="pickerStatus" data-word="{status}"></p>' if status else ""
     )
     return Template(TEMPLATE.read_text(encoding="utf-8")).substitute(markup)
+
+
+def _film_row(editions, language):
+    active = language if language in editions else next(iter(editions))
+    links = []
+    buttons = []
+    for code, film in editions.items():
+        url = escape(film["url"])
+        title = escape(film["title"])
+        duration = film["duration"]
+        if duration is None:
+            length = '<span data-word="unknownLength"></span>'
+        else:
+            minutes, seconds = divmod(round(duration), 60)
+            length = f"{minutes}:{seconds:02d}"
+        count = film["open_count"]
+        count_label = (
+            'data-word="unknownCount"'
+            if count is None
+            else f'data-open-count="{count}"'
+        )
+        hidden = " hidden" if code != active else ""
+        links.append(
+            f'<a class="film-link" data-edition="{code}" href="{url}"{hidden}>'
+            f"<strong>{title}</strong>"
+            f'<span class="film-summary"><span>{length}</span>'
+            f"<span {count_label}></span></span></a>"
+        )
+        if len(editions) > 1:
+            text = {"ja": "日本語", "en": "English"}[code]
+            buttons.append(f'<a href="{url}" lang="{code}">{text}</a>')
+    variants = (
+        '<div class="film-editions">' + "".join(buttons) + "</div>" if buttons else ""
+    )
+    return '<li class="film-choice">' + "".join(links) + variants + "</li>"
 
 
 def video_range(header, total):

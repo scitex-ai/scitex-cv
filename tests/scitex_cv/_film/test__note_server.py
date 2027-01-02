@@ -1,45 +1,15 @@
 """Check that every film memo can be reached by touch on a narrow screen."""
 
-import os
 import re
-from pathlib import Path
 from threading import Thread
 
 import pytest
 
 
-@pytest.fixture
-def browser():
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as session:
-        executable = os.environ.get("CHROMIUM_EXECUTABLE")
-        if not executable and Path("/opt/browser/chrome").is_file():
-            executable = "/opt/browser/chrome"
-        if not Path(executable or session.chromium.executable_path).is_file():
-            pytest.skip("Chromium is unavailable for the film memo touch test.")
-        with session.chromium.launch(executable_path=executable) as chromium:
-            yield chromium
-
-
 @pytest.fixture(scope="module")
-def film(tmp_path_factory):
-    from scitex_cv._film._media import ffmpeg
-
+def film(tmp_path_factory, create_browser_film):
     video = tmp_path_factory.mktemp("marker-video") / "film.mp4"
-    ffmpeg(
-        "-f",
-        "lavfi",
-        "-i",
-        "testsrc2=size=160x90:rate=5:duration=70",
-        "-threads",
-        "1",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        video,
-    )
-    return video
+    return create_browser_film(video, 70)
 
 
 @pytest.mark.parametrize(
@@ -52,7 +22,7 @@ def film(tmp_path_factory):
     ],
 )
 def test_all_memos_are_reachable_from_one_marker_row(
-    browser, film, tmp_path, times, groups
+    film_browser, film, tmp_path, times, groups
 ):
     # Arrange
     from shutil import copyfile
@@ -85,7 +55,7 @@ def test_all_memos_are_reachable_from_one_marker_row(
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
-            tab = browser.new_page(
+            tab = film_browser.new_page(
                 viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
             )
             tab.goto(server.origin)
@@ -134,4 +104,106 @@ def test_all_memos_are_reachable_from_one_marker_row(
         True,
         True,
         groups,
+    )
+
+
+@pytest.fixture
+def single_memo_server():
+    from contextlib import contextmanager
+
+    from scitex_cv._film._note_server import FilmNotesServer
+    from scitex_cv._film._notes import change_record, film_version
+
+    @contextmanager
+    def review(video):
+        change_record(
+            video,
+            {
+                "id": "example",
+                "rev": 0,
+                "version": film_version(video),
+                "note": {
+                    "t_start": 3,
+                    "t_end": 3,
+                    "text": "Review the opening",
+                    "state": "open",
+                },
+            },
+            by="Reviewer",
+        )
+        with FilmNotesServer(video, author="Reviewer") as server:
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                yield server.origin
+            finally:
+                server.shutdown()
+                worker.join()
+
+    return review
+
+
+def test_unreadable_film_memo_can_be_selected_from_list(
+    film_browser, tmp_path, single_memo_server
+):
+    # Arrange
+    video = tmp_path / "unreadable.mp4"
+    video.write_bytes(b"An unreadable film.")
+    tab = film_browser.new_page()
+    tab.set_default_timeout(5_000)
+
+    # Act
+    try:
+        with single_memo_server(video) as origin:
+            tab.goto(origin)
+            tab.wait_for_function("document.querySelector('video').error !== null")
+            tab.get_by_role("button", name="0:03", exact=True).click()
+            observed = (
+                tab.locator("#notes [aria-current] .words").inner_text(),
+                tab.locator("#markers button").count(),
+                tab.locator("#seek").is_disabled(),
+            )
+    finally:
+        tab.close()
+
+    # Assert
+    assert observed == ("Review the opening", 0, True)
+
+
+def test_note_selected_while_loading_seeks_when_length_arrives(
+    film_browser, tmp_path, create_browser_film, single_memo_server
+):
+    # Arrange
+    video = create_browser_film(tmp_path / "loading.mp4", 8)
+    tab = film_browser.new_page()
+    tab.set_default_timeout(5_000)
+    media_requests = []
+    tab.route("**/video", media_requests.append, times=1)
+
+    # Act
+    try:
+        with single_memo_server(video) as origin:
+            tab.goto(origin, wait_until="domcontentloaded")
+            tab.get_by_role("button", name="0:03", exact=True).click()
+            while_loading = (
+                tab.locator("#notes [aria-current] .words").inner_text(),
+                tab.locator("#markers button").count(),
+                tab.locator("#seek").is_disabled(),
+            )
+            media_requests[0].continue_()
+            tab.wait_for_function("""() => {
+                const film = document.querySelector('video');
+                return !film.seeking && film.readyState >= 2 && film.currentTime === 3;
+            }""")
+            after_loading = (
+                tab.locator("#markers button").count(),
+                tab.locator("#seek").is_enabled(),
+            )
+    finally:
+        tab.close()
+
+    # Assert
+    assert (while_loading, after_loading) == (
+        ("Review the opening", 0, True),
+        (1, True),
     )
