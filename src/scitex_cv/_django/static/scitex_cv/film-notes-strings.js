@@ -25,6 +25,7 @@ const words = {
     memoCount: "{count} memos",
     hint: "Click the picture to pin a spot, or start typing a memo.",
     by: "By",
+    unknownAuthor: "Unknown author",
     save: "Save memo",
     cancel: "Cancel",
     saved: "Saved beside the film.",
@@ -67,6 +68,7 @@ const words = {
     memoCount: "メモ {count} 件",
     hint: "気になる所を押して印を付けるか、そのままメモを書きます。",
     by: "記入者",
+    unknownAuthor: "記入者不明",
     save: "メモを保存",
     cancel: "取り消す",
     saved: "動画と同じ場所に保存しました。",
@@ -97,4 +99,9 @@ function translateFilmList(root, language) {
     const active = links.find((link) => link.dataset.edition === language) ?? links[0];
     for (const link of links) link.hidden = link !== active;
   }
+}
+
+function clock(time) {
+  const seconds = Math.floor(time);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }

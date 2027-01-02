@@ -28,7 +28,12 @@ except ImportError as exc:
     raise ImportError("Install scitex-cv[app] with Python 3.10 or newer.") from exc
 
 from .._film._note_page import page, stream_chunks, video_range
-from .._film._notes import MAX_NOTE_BYTES, NoteConflict, NoteDeleteDenied
+from .._film._notes import (
+    MAX_NOTE_BYTES,
+    NoteConflict,
+    NoteDeleteDenied,
+    NoteEditDenied,
+)
 from ._files import describe_films, open_project_film, project_films
 from ._film_list import group_films
 
@@ -46,7 +51,7 @@ def _guard(view):
             return JsonResponse({"error": "Project access is unavailable."}, status=503)
         except FileNotFoundError as exc:
             raise Http404("Film not found.") from exc
-        except NoteDeleteDenied as exc:
+        except (NoteDeleteDenied, NoteEditDenied) as exc:
             return JsonResponse({"error": str(exc)}, status=403)
         except NoteConflict as exc:
             return JsonResponse({"error": str(exc)}, status=409)

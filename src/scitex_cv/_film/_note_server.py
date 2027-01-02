@@ -10,6 +10,7 @@ from ._notes import (
     MAX_NOTE_BYTES,
     NoteConflict,
     NoteDeleteDenied,
+    NoteEditDenied,
     change_record,
     current_records,
     film_version,
@@ -31,7 +32,7 @@ class FilmNotesServer(ThreadingHTTPServer):
         self.film = Path(film).absolute()
         if self.film.suffix.lower() != ".mp4" or not self.film.is_file():
             raise ValueError("Choose an existing MP4 film.")
-        self.author = author
+        self.author = author.strip()
         self.language = language
         super().__init__(("127.0.0.1", port), _FilmNotesHandler)
 
@@ -153,7 +154,7 @@ class _FilmNotesHandler(BaseHTTPRequestHandler):
                 self.server.film, change, by=self.server.author or None
             )
             self._reply(result)
-        except NoteDeleteDenied as exc:
+        except (NoteDeleteDenied, NoteEditDenied) as exc:
             self._error(HTTPStatus.FORBIDDEN, exc)
         except NoteConflict as exc:
             self._error(HTTPStatus.CONFLICT, exc)

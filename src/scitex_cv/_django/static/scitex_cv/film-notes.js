@@ -42,10 +42,6 @@ let status = "";
 let error = false;
 
 const label = (key) => words[language][key];
-const clock = (time) => {
-  const seconds = Math.floor(time);
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-};
 
 function showStatus(key = "", bad = false) {
   status = key;
@@ -313,13 +309,15 @@ function draw() {
         if (releaseEmptyDraft()) selectMemo({ note, number: index + 1 });
       }),
       node("span", note.text || label("pinOnly"), null, "words"),
-      node("small", note.by + " · " + label(note.state + "State")),
+      node("small", (note.by || label("unknownAuthor")) + " · " + label(note.state + "State")),
     );
+    if (writable && fixedAuthor && note.by === fixedAuthor) {
+      row.append(node("button", label("edit"), () => {
+        if (releaseEmptyDraft()) edit(note);
+      }));
+    }
     if (writable) {
       row.append(
-        node("button", label("edit"), () => {
-          if (releaseEmptyDraft()) edit(note);
-        }),
         node("button", label(note.state === "open" ? "done" : "reopen"), () => {
           change(
             { ...note, state: note.state === "open" ? "done" : "open" },
