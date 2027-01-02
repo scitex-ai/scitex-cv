@@ -35,7 +35,8 @@
       </div>
     </div>
     <form id="editor" hidden>
-      <textarea id="note" rows="2" maxlength="8000" data-label="note" data-placeholder="hint"></textarea>
+      <textarea id="note" rows="2" data-limit="$note_limit" aria-describedby="noteLength" data-label="note" data-placeholder="hint"></textarea>
+      <span id="noteLength" role="status"></span>
       <label id="authorLabel" hidden><span data-word="by"></span> <input id="author" maxlength="200" required></label>
       <button id="save" data-word="save"></button>
       <button type="button" id="cancel" data-word="cancel"></button>

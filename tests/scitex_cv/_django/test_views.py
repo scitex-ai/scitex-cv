@@ -279,3 +279,122 @@ def test_daphne_player_can_seek_and_finish_h264_when_supported(
         pytest.approx(6.95, abs=0.05),
         pytest.approx(8.0, abs=0.05),
     )
+
+
+@pytest.fixture
+def hosted_memo_edit(hosted_project):
+    from django.test import RequestFactory
+
+    from scitex_cv._django.views import notes
+    from scitex_cv._film._notes import film_version, write_records
+
+    film = hosted_project / "review.mp4"
+    film.write_bytes(b"review film")
+    version = film_version(film)
+    memo = {"t_start": 1, "t_end": 1, "text": "Check this", "state": "open"}
+
+    def edit(author, changes, *, previous_state="open"):
+        record = {
+            **memo,
+            **author,
+            "state": previous_state,
+            "id": "memo",
+            "rev": 1,
+            "version": version,
+        }
+        write_records(film.with_suffix(".notes.json"), [record])
+        request = RequestFactory().post(
+            "/notes/?project=demo&film=review.mp4",
+            {"id": "memo", "rev": 1, "version": version, "note": {**memo, **changes}},
+            content_type="application/json",
+        )
+        request._dont_enforce_csrf_checks = True
+        return notes(request)
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    ("author", "changes"),
+    [
+        ({"by": "Other reviewer"}, {"text": "Changed"}),
+        ({"by": "Other reviewer"}, {"t_start": 2, "t_end": 2}),
+        ({"by": "Other reviewer"}, {"box": [0.2, 0.2, 0.4, 0.4]}),
+        ({}, {"text": "Changed"}),
+        ({"by": ""}, {"text": "Changed"}),
+    ],
+)
+def test_hosted_refuses_changes_to_another_authors_memo(
+    hosted_memo_edit, author, changes
+):
+    # Arrange
+    import json
+
+    # Act
+    response = hosted_memo_edit(author, {**changes, "by": "Other reviewer"})
+
+    # Assert
+    assert (response.status_code, json.loads(response.content)) == (
+        403,
+        {"error": "Only the memo's author can change its text, time or pin."},
+    )
+
+
+def test_hosted_author_can_change_memo_content(hosted_memo_edit):
+    # Arrange
+    import json
+
+    changes = {
+        "text": "Revised memo",
+        "t_start": 2,
+        "t_end": 3,
+        "box": [0.2, 0.2, 0.4, 0.4],
+    }
+
+    # Act
+    response = hosted_memo_edit({"by": "Reviewer"}, changes)
+    saved = json.loads(response.content)["notes"][0]
+
+    # Assert
+    assert (response.status_code, {field: saved[field] for field in changes}) == (
+        200,
+        changes,
+    )
+
+
+@pytest.mark.parametrize("author", [{"by": "Reviewer"}, {"by": "Other reviewer"}, {}])
+@pytest.mark.parametrize(("before", "after"), [("open", "done"), ("done", "open")])
+def test_hosted_writer_can_change_only_the_state_of_any_memo(
+    hosted_memo_edit, author, before, after
+):
+    # Arrange
+    import json
+
+    # Act
+    response = hosted_memo_edit(author, {"state": after}, previous_state=before)
+    saved = json.loads(response.content)["notes"][0]
+
+    # Assert
+    assert (response.status_code, saved["state"], saved.get("by"), saved["text"]) == (
+        200,
+        after,
+        author.get("by"),
+        "Check this",
+    )
+
+
+def test_hosted_refuses_an_overlong_memo_with_the_count(hosted_memo_edit):
+    # Arrange
+    import json
+
+    # Act
+    response = hosted_memo_edit({"by": "Reviewer"}, {"text": "字" * 8001})
+
+    # Assert
+    assert (response.status_code, json.loads(response.content)) == (
+        400,
+        {
+            "error": "Memo not saved: 8001 of 8000 allowed characters. "
+            "Shorten it to 8000 characters or split it into separate memos."
+        },
+    )
