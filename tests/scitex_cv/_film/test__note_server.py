@@ -207,3 +207,78 @@ def test_note_selected_while_loading_seeks_when_length_arrives(
         ("Review the opening", 0, True),
         (1, True),
     )
+
+
+@pytest.mark.parametrize(
+    ("language", "near", "over", "saved_message"),
+    [
+        (
+            "en",
+            "7999 / 8000 characters",
+            "8003 / 8000 characters. Memo not saved. All text is still here. "
+            "Remove 3 to save, or split the text into separate memos.",
+            "Saved beside the film.",
+        ),
+        (
+            "ja",
+            "7999 / 8000 字",
+            "8003 / 8000 字. メモは保存されていません。全文が欄に残っています。"
+            "3 字減らすか、複数のメモに分けてください。",
+            "動画と同じ場所に保存しました。",
+        ),
+    ],
+)
+def test_long_memo_paste_is_kept_and_save_is_refused(
+    film_browser,
+    tmp_path,
+    create_browser_film,
+    single_memo_server,
+    language,
+    near,
+    over,
+    saved_message,
+):
+    # Arrange
+    from scitex_cv._film._notes import current_records, film_version
+
+    video = create_browser_film(tmp_path / "review.mp4", 4)
+    tab = film_browser.new_page(viewport={"width": 390, "height": 844})
+    tab.set_default_timeout(5_000)
+    memo = tab.locator("#note")
+    count = tab.locator("#noteLength")
+    base = "字" * 7998 + " "
+    pasted = base + "🎬" + "end"
+
+    # Act
+    try:
+        with single_memo_server(video) as origin:
+            tab.goto(origin)
+            tab.locator("#notes li").first.wait_for()
+            tab.wait_for_function("document.querySelector('video').videoWidth > 0")
+            tab.locator("#language").select_option(language)
+            memo.focus()
+            tab.keyboard.insert_text(base)
+            near_limit = count.text_content()
+            tab.keyboard.insert_text("🎬end")
+            length_after_paste = len(memo.input_value())
+            tab.locator("#save").click()
+            kept = memo.input_value() == pasted
+            warning = count.text_content()
+            validity = memo.evaluate("field => field.validity.valid")
+            memo.fill(base + "🎬")
+            tab.locator("#save").click()
+            tab.get_by_text(saved_message, exact=True).wait_for()
+            records = current_records(video, film_version(video))["notes"]
+            saved = [record["text"] for record in records]
+    finally:
+        tab.close()
+
+    # Assert
+    assert (near_limit, length_after_paste, kept, warning, validity, saved) == (
+        near,
+        8003,
+        True,
+        over,
+        False,
+        [base + "🎬", "Review the opening"],
+    )

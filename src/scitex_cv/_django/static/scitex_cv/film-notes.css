@@ -160,6 +160,13 @@ select:focus-visible {
   padding: 0.4rem;
   resize: vertical;
 }
+#noteLength {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+}
+#noteLength:empty {
+  position: absolute;
+}
 #author {
   width: 8rem;
 }
@@ -185,7 +192,8 @@ select:focus-visible {
 #status {
   color: #344f68;
 }
-#status.error {
+#status.error,
+#noteLength.error {
   color: #943816;
 }
 .language {

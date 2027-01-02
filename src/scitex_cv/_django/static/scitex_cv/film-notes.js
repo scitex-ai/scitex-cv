@@ -1,5 +1,4 @@
 "use strict";
-
 const get = (id) => document.getElementById(id);
 const root = get("review");
 const {
@@ -42,10 +41,6 @@ let status = "";
 let error = false;
 
 const label = (key) => words[language][key];
-const clock = (time) => {
-  const seconds = Math.floor(time);
-  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-};
 
 function showStatus(key = "", bad = false) {
   status = key;
@@ -66,6 +61,7 @@ function translate() {
   }
   translateFilmList(root, language);
   input.placeholder = label(input.dataset.placeholder);
+  showMemoLength(input, get("noteLength"), language);
   showStatus(status, error);
   draw();
   drawMarkers();
@@ -139,6 +135,7 @@ function tick() {
 }
 
 function saveDraft() {
+  showMemoLength(input, get("noteLength"), language);
   try {
     if (input.value || (point && writingAt !== null)) {
       sessionStorage.setItem(
@@ -189,6 +186,7 @@ function restoreDraft() {
     const draft = JSON.parse(sessionStorage.getItem(draftKey));
     if (!draft || draft.version !== data.version) return;
     input.value = draft.text;
+    showMemoLength(input, get("noteLength"), language);
     author.value = fixedAuthor || draft.by || author.value;
     writingAt = draft.t;
     point = draft.box;
@@ -313,13 +311,15 @@ function draw() {
         if (releaseEmptyDraft()) selectMemo({ note, number: index + 1 });
       }),
       node("span", note.text || label("pinOnly"), null, "words"),
-      node("small", note.by + " · " + label(note.state + "State")),
+      node("small", (note.by || label("unknownAuthor")) + " · " + label(note.state + "State")),
     );
+    if (writable && fixedAuthor && note.by === fixedAuthor) {
+      row.append(node("button", label("edit"), () => {
+        if (releaseEmptyDraft()) edit(note);
+      }));
+    }
     if (writable) {
       row.append(
-        node("button", label("edit"), () => {
-          if (releaseEmptyDraft()) edit(note);
-        }),
         node("button", label(note.state === "open" ? "done" : "reopen"), () => {
           change(
             { ...note, state: note.state === "open" ? "done" : "open" },
