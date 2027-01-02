@@ -5,15 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Film notes</title>
   <link rel="stylesheet" href="$css">
+  <script defer src="$strings"></script>
   <script defer src="$script"></script>
 </head>
 <body>
 <main id="review" data-video="$video" data-notes="$notes" data-author="$author"
       data-csrf="$csrf" data-writable="$writable" data-title="$title">
   <form id="picker" hidden>
-    <label><span data-word="file"></span> <input name="film" required></label>
+    <input type="hidden" name="project" value="$project">
+    <label><span data-word="file"></span>
+      <select name="film" required>
+        <option value="" data-word="chooseFilm" selected disabled></option>
+        $film_options
+      </select>
+    </label>
     <button data-word="openFilm"></button>
   </form>
+  <p id="pickerStatus" hidden></p>
   <section id="player" hidden>
     <div id="picture">
       <video playsinline></video>
@@ -36,6 +44,7 @@
     </form>
     <div class="details">
       <strong id="filmTitle"></strong>
+      <a id="chooseAnother" href="$picker_url" data-word="chooseAnother" hidden></a>
       <span id="older"></span>
       <span id="status" role="status"></span>
     </div>
