@@ -12,18 +12,12 @@
 </head>
 <body>
 <main id="review" data-video="$video" data-notes="$notes" data-author="$author"
-      data-csrf="$csrf" data-writable="$writable" data-title="$title">
-  <form id="picker" data-scan-truncated="$scan_truncated" hidden>
-    <input type="hidden" name="project" value="$project">
-    <label><span data-word="file"></span>
-      <select name="film" required>
-        <option value="" data-word="chooseFilm" selected disabled></option>
-        $film_options
-      </select>
-    </label>
-    <button data-word="openFilm"></button>
-  </form>
-  <p id="pickerStatus" hidden></p>
+      data-csrf="$csrf" data-writable="$writable" data-can-delete="$can_delete" data-title="$title">
+  <section id="picker" $picker_hidden>
+    <header id="pickerHeading"><h1 data-word="file"></h1></header>
+    <ul id="filmList">$film_rows</ul>
+    $picker_status
+  </section>
   <section id="player" hidden>
     <div id="picture">
       <video playsinline></video>
@@ -31,7 +25,7 @@
     </div>
     <div class="transport">
       <div class="seek-track">
-        <input type="range" id="seek" min="0" max="0" step="any" value="0" data-label="seek">
+        <input type="range" id="seek" min="0" max="0" step="any" value="0" disabled data-label="seek">
         <div id="markers"></div>
       </div>
       <div class="playback">

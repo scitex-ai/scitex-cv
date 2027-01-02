@@ -1,6 +1,7 @@
 """Keep hosted film and sidecar handles inside the authorized workspace."""
 
 import errno
+import json
 import os
 from contextlib import contextmanager, nullcontext
 from pathlib import PurePosixPath
@@ -20,9 +21,10 @@ from .._film._notes import (
     records_for_version,
     stream_version,
 )
-
+from ._film_list import film_duration, film_name_parts
 
 _FILM_SCAN_LIMIT = 20_000
+_MAX_LIST_SIDECAR_BYTES = 1024 * 1024
 
 
 @contextmanager
@@ -57,12 +59,44 @@ def open_project_film(root, name):
         raise AccessError("Choose a film within this project.", 403)
     if path.suffix.lower() != ".mp4":
         raise FileNotFoundError("Film not found.")
+    with _project_root(root) as project, _open_film_below(project, path) as film:
+        yield film
+
+
+@contextmanager
+def _open_film_below(project, path):
     with (
-        _project_root(root) as project,
         _project_folder(project, path.parent) as parent,
+        open_file_below(parent, path.name) as source,
     ):
-        with open_file_below(parent, path.name) as source:
-            yield ProjectFilm(parent, source, path)
+        yield ProjectFilm(parent, source, path)
+
+
+def _read_list_sidecar(parent, name, missing):
+    try:
+        with open_file_below(parent, name) as source:
+            if os.fstat(source.fileno()).st_size <= _MAX_LIST_SIDECAR_BYTES:
+                raw = source.read(_MAX_LIST_SIDECAR_BYTES + 1)
+                if len(raw) <= _MAX_LIST_SIDECAR_BYTES:
+                    return json.loads(raw)
+    except FileNotFoundError:
+        return missing
+    except (AccessError, OSError, RecursionError, ValueError):
+        pass
+    return None
+
+
+def describe_films(root, names):
+    """Read titles, note counts and MP4 headers using project-safe handles."""
+    results = []
+    with _project_root(root) as project:
+        for name in names:
+            try:
+                with _open_film_below(project, PurePosixPath(name)) as film:
+                    results.append(film.description(name))
+            except (AccessError, FileNotFoundError, PermissionError):
+                continue
+    return results
 
 
 def project_films(root):
@@ -142,6 +176,34 @@ class ProjectFilm:
                 pass
             raise
 
+    def display_title(self, name):
+        stem = PurePosixPath(self.name).stem
+        for suffix in (".film.json", ".json"):
+            details = _read_list_sidecar(self.parent, stem + suffix, {})
+            if isinstance(details, dict):
+                title = details.get("title")
+                if isinstance(title, str) and title.strip():
+                    return (
+                        title.strip().encode("utf-8", errors="replace").decode("utf-8")
+                    )
+        (_, base, _), _ = film_name_parts(name)
+        return base.replace("_", " ")
+
+    def description(self, name):
+        records = _read_list_sidecar(self.parent, self.sidecar, [])
+        open_count = None
+        if isinstance(records, list):
+            open_count = sum(
+                isinstance(record, dict) and record.get("state") == "open"
+                for record in records
+            )
+        return {
+            "name": name,
+            "title": self.display_title(name),
+            "duration": film_duration(self.source),
+            "open_count": open_count,
+        }
+
     def current(self):
         return records_for_version(self._read(), stream_version(self.source))
 
@@ -154,4 +216,5 @@ class ProjectFilm:
                 self._write,
                 by=by,
                 before_write=before_write,
+                allow_delete=True,
             )

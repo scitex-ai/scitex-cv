@@ -2,51 +2,8 @@
 
 import asyncio
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
-
-
-class DemoProjects:
-    def list_projects(self, request):
-        return [SimpleNamespace(id="demo", name="Demo")]
-
-
-class DemoStorage:
-    def __init__(self, root):
-        self.root = root
-
-    def project_path(self, project_id, request):
-        return self.root
-
-    def can_write(self, project_id, request):
-        return True
-
-
-def demo_user(request):
-    return SimpleNamespace(is_authenticated=True, get_username=lambda: "Reviewer")
-
-
-@pytest.fixture
-def hosted_project(tmp_path):
-    django = pytest.importorskip("django")
-    pytest.importorskip("scitex_sdk.files_below")
-    from django.apps import apps
-    from django.conf import settings
-    from django.test.utils import override_settings
-
-    if not settings.configured:
-        settings.configure(SECRET_KEY="test-only")
-    if not apps.ready:
-        django.setup()
-    with override_settings(
-        SCITEX_PROJECT_PROVIDER=f"{__name__}.DemoProjects",
-        SCITEX_PROJECT_STORAGE=DemoStorage(tmp_path),
-        SCITEX_API_AUTHENTICATOR=demo_user,
-        STATIC_URL="/static/",
-        USE_I18N=False,
-    ):
-        yield tmp_path
 
 
 def process_bytes_read():
@@ -117,10 +74,7 @@ def test_hosted_picker_escapes_film_names(hosted_project):
     response = index(request)
 
     # Assert
-    assert (
-        b'<option value="take &quot;&amp;.mp4">take &quot;&amp;.mp4</option>'
-        in response.content
-    )
+    assert b"<strong>take &quot;&amp;</strong>" in response.content
 
 
 def test_hosted_picker_discloses_when_search_hits_its_limit(hosted_project):
@@ -138,7 +92,7 @@ def test_hosted_picker_discloses_when_search_hits_its_limit(hosted_project):
 
     # Act
     content = index(request).content
-    observed = (b'data-scan-truncated="yes"' in content, b"late.mp4" in content)
+    observed = (b'data-word="scanTruncated"' in content, b"late.mp4" in content)
 
     # Assert
     assert observed == (True, False)
@@ -169,3 +123,159 @@ def test_wsgi_video_uses_regular_streaming_iterator(hosted_project):
 
     # Assert
     assert observed == (206, False, "bytes 2-5/10", b"2345")
+
+
+def hosted_playback(browser, url, width, height):
+    tab = browser.new_page(
+        viewport={"width": width, "height": height},
+        is_mobile=width == 390,
+        has_touch=width == 390,
+    )
+    tab.set_default_timeout(8_000)
+    try:
+        with tab.expect_response(lambda response: "/video/?" in response.url) as first:
+            tab.goto(url)
+        response = first.value
+        tab.locator("#play").click()
+        player = tab.locator("video")
+        tab.wait_for_function("""() => {
+            const film = document.querySelector('video');
+            if (film.error) throw Error(film.error.message || "Video decoding failed");
+            return film.currentTime > 0.15;
+        }""")
+        duration = player.evaluate("film => film.duration")
+        positions = []
+        for second in (duration / 2, duration - 1.05):
+            player.evaluate(
+                "(film, t) => { film.pause(); film.currentTime = t; }", second
+            )
+            tab.wait_for_function(
+                """t => {
+                    const film = document.querySelector('video');
+                    return !film.seeking && film.readyState >= 2 &&
+                        Math.abs(film.currentTime - t) < 0.05;
+                }""",
+                arg=second,
+            )
+            positions.append(player.evaluate("film => film.currentTime"))
+        tab.locator("#play").click()
+        tab.wait_for_function("document.querySelector('video').ended")
+        return (
+            response.request.header_value("range"),
+            response.status,
+            response.header_value("content-range"),
+            response.header_value("content-length"),
+            response.header_value("accept-ranges"),
+            *positions,
+            player.evaluate("film => film.currentTime"),
+        )
+    finally:
+        tab.close()
+
+
+def read_hosted_range(url, requested):
+    from urllib.request import Request, urlopen
+
+    with urlopen(Request(url, headers={"Range": requested}), timeout=10) as response:
+        return (
+            response.status,
+            response.headers["Content-Range"],
+            response.headers["Content-Length"],
+            response.headers["Accept-Ranges"],
+            response.read(),
+        )
+
+
+@pytest.mark.parametrize("megabytes", [5, 7])
+def test_daphne_player_can_seek_and_finish_large_film(
+    daphne_project, film_browser, film_browser_codecs, create_browser_film, megabytes
+):
+    # Arrange
+    origin, folder = daphne_project
+    film = create_browser_film(folder / "sample.mp4", 8, megabytes=megabytes)
+    data = film.read_bytes()
+    size = len(data)
+    limit = 4 * 1024 * 1024
+    query = "?project=demo&film=sample.mp4"
+
+    # Act
+    playback = [
+        hosted_playback(film_browser, origin + "/" + query, width, height)
+        for width, height in [(390, 844), (1280, 800)]
+    ]
+    url = origin + "/video/" + query
+    end_start = size - 1000
+    ranges = [
+        read_hosted_range(url, requested)
+        for requested in (
+            "bytes=0-",
+            f"bytes={limit}-",
+            f"bytes={end_start}-{size - 1}",
+        )
+    ]
+    observed = (round(size / 1_000_000), playback, ranges)
+
+    # Assert
+    assert (bool(film_browser_codecs["av1"]), observed) == (
+        True,
+        (
+            megabytes,
+            [
+                (
+                    "bytes=0-",
+                    206,
+                    f"bytes 0-{limit - 1}/{size}",
+                    str(limit),
+                    "bytes",
+                    4.0,
+                    pytest.approx(6.95, abs=0.05),
+                    pytest.approx(8.0, abs=0.05),
+                )
+            ]
+            * 2,
+            [
+                (206, f"bytes 0-{limit - 1}/{size}", str(limit), "bytes", data[:limit]),
+                (
+                    206,
+                    f"bytes {limit}-{size - 1}/{size}",
+                    str(size - limit),
+                    "bytes",
+                    data[limit:],
+                ),
+                (
+                    206,
+                    f"bytes {end_start}-{size - 1}/{size}",
+                    "1000",
+                    "bytes",
+                    data[end_start:],
+                ),
+            ],
+        ),
+    )
+
+
+def test_daphne_player_can_seek_and_finish_h264_when_supported(
+    daphne_project, h264_film_browser, create_browser_film
+):
+    # Arrange
+    origin, folder = daphne_project
+    film = create_browser_film(folder / "sample.mp4", 8, codec="h264", megabytes=5)
+    size = film.stat().st_size
+    limit = 4 * 1024 * 1024
+
+    # Act
+    playback = hosted_playback(
+        h264_film_browser, origin + "/?project=demo&film=sample.mp4", 390, 844
+    )
+
+    # Assert
+    assert playback == (
+        "bytes=0-",
+        206,
+        f"bytes 0-{limit - 1}/{size}",
+        str(limit),
+        "bytes",
+        4.0,
+        pytest.approx(6.95, abs=0.05),
+        pytest.approx(8.0, abs=0.05),
+    )

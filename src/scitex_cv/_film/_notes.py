@@ -145,6 +145,10 @@ class NoteConflict(ValueError):
     """An edit no longer matches the stored note or video version."""
 
 
+class NoteDeleteDenied(ValueError):
+    """The current reviewer cannot delete the saved note."""
+
+
 def current_records(film, version):
     """Return the editable notes for this version and a count of older notes."""
     return records_for_version(read_records(notes_path(film)), version)
@@ -171,7 +175,9 @@ def change_record(film, change, *, by=None, before_write=None):
         )
 
 
-def apply_change(change, version, read, write, *, by=None, before_write=None):
+def apply_change(
+    change, version, read, write, *, by=None, before_write=None, allow_delete=False
+):
     """Update notes while the storage directory is locked."""
     if not isinstance(change, dict):
         raise ValueError("A film note change must be an object.")
@@ -180,12 +186,16 @@ def apply_change(change, version, read, write, *, by=None, before_write=None):
         raise ValueError("Invalid note id.")
     if type(revision) is not int or revision < 0:
         raise ValueError("Invalid note revision.")
-    if change.get("note") is not None:
+    if "note" not in change:
+        raise ValueError("A film note change needs a note or an explicit deletion.")
+    if change["note"] is not None:
         note = change["note"]
         if by is not None and isinstance(note, dict):
             note = {**note, "by": by}
         note = validate_note(note)
     else:
+        if not allow_delete or not by:
+            raise NoteDeleteDenied("Only the memo's author can delete it.")
         note = None
 
     if change.get("version") != version:
@@ -199,6 +209,8 @@ def apply_change(change, version, read, write, *, by=None, before_write=None):
         ),
         None,
     )
+    if note is None and old is not None and old.get("by") != by:
+        raise NoteDeleteDenied("Only the memo's author can delete it.")
     if note is not None and old is not None:
         note["by"] = old["by"]
     updated = (
@@ -210,6 +222,8 @@ def apply_change(change, version, read, write, *, by=None, before_write=None):
         return records_for_version(records, version)
     if (old["rev"] if old is not None else 0) != revision:
         raise NoteConflict("Someone edited this note. Reload it before editing again.")
+    if note is None and old is None:
+        return records_for_version(records, version)
     if old is not None:
         records.remove(old)
     if updated is not None:
