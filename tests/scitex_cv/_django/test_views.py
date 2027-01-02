@@ -381,3 +381,20 @@ def test_hosted_writer_can_change_only_the_state_of_any_memo(
         author.get("by"),
         "Check this",
     )
+
+
+def test_hosted_refuses_an_overlong_memo_with_the_count(hosted_memo_edit):
+    # Arrange
+    import json
+
+    # Act
+    response = hosted_memo_edit({"by": "Reviewer"}, {"text": "字" * 8001})
+
+    # Assert
+    assert (response.status_code, json.loads(response.content)) == (
+        400,
+        {
+            "error": "Memo not saved: 8001 of 8000 allowed characters. "
+            "Shorten it to 8000 characters or split it into separate memos."
+        },
+    )

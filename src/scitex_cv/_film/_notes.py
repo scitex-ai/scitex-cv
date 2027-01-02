@@ -17,6 +17,7 @@ _lock = Lock()
 _digest_lock = Lock()
 _digests = OrderedDict()
 MAX_NOTE_BYTES = 64 * 1024
+MAX_NOTE_LENGTH = 8000
 
 
 def notes_path(film: str | Path) -> Path:
@@ -97,12 +98,14 @@ def validate_note(note):
             raise ValueError("Use a normalized box [left, top, right, bottom].")
         if not (box[0] < box[2] and box[1] < box[3]):
             raise ValueError("A box must have a positive width and height.")
-    if (
-        not isinstance(text, str)
-        or len(text) > 8000
-        or (not text.strip() and box is None)
-    ):
-        raise ValueError("Enter a note of up to 8000 characters or place a pin.")
+    if not isinstance(text, str) or (not text.strip() and box is None):
+        raise ValueError("Enter a memo or place a pin.")
+    if len(text) > MAX_NOTE_LENGTH:
+        raise ValueError(
+            f"Memo not saved: {len(text)} of {MAX_NOTE_LENGTH} allowed characters. "
+            f"Shorten it to {MAX_NOTE_LENGTH} characters "
+            "or split it into separate memos."
+        )
     if not isinstance(by, str) or not by.strip() or len(by) > 200:
         raise ValueError("A note needs an author of up to 200 characters.")
     if state not in ("open", "done"):
@@ -111,7 +114,7 @@ def validate_note(note):
         "t_start": start,
         "t_end": end,
         **({"box": box} if box is not None else {}),
-        "text": text.strip(),
+        "text": text,
         "by": by.strip(),
         "state": state,
     }

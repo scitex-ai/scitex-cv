@@ -23,6 +23,8 @@ const words = {
     exit: "Exit full screen",
     note: "Memo",
     memoCount: "{count} memos",
+    memoLength: "{count} / {limit} characters",
+    memoTooLong: "Memo not saved. All text is still here. Remove {excess} to save, or split the text into separate memos.",
     hint: "Click the picture to pin a spot, or start typing a memo.",
     by: "By",
     unknownAuthor: "Unknown author",
@@ -66,6 +68,8 @@ const words = {
     exit: "全画面を終了",
     note: "メモ",
     memoCount: "メモ {count} 件",
+    memoLength: "{count} / {limit} 字",
+    memoTooLong: "メモは保存されていません。全文が欄に残っています。{excess} 字減らすか、複数のメモに分けてください。",
     hint: "気になる所を押して印を付けるか、そのままメモを書きます。",
     by: "記入者",
     unknownAuthor: "記入者不明",
@@ -104,4 +108,18 @@ function translateFilmList(root, language) {
 function clock(time) {
   const seconds = Math.floor(time);
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function showMemoLength(input, output, language) {
+  const count = Array.from(input.value).length;
+  const limit = Number(input.dataset.limit);
+  const excess = count - limit;
+  const labels = words[language];
+  const tally = labels.memoLength.replace("{count}", count).replace("{limit}", limit);
+  const error = excess > 0 ? labels.memoTooLong.replace("{excess}", excess) : "";
+  const message = error ? tally + ". " + error : tally;
+  input.setCustomValidity(error ? message : "");
+  input.setAttribute("aria-invalid", String(Boolean(error)));
+  output.classList.toggle("error", Boolean(error));
+  output.textContent = count < limit - 200 ? "" : message;
 }

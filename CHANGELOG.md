@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Only the writer of a memo can change its text, time or pin. Other reviewers with write access can mark it done or reopen it.
+- The memo editor shows the character count near the limit. It keeps the full draft and explains how to shorten or split it when it is too long to save.
 
 ## [0.8.3] — 2027-01-02
 

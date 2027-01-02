@@ -1,5 +1,4 @@
 "use strict";
-
 const get = (id) => document.getElementById(id);
 const root = get("review");
 const {
@@ -62,6 +61,7 @@ function translate() {
   }
   translateFilmList(root, language);
   input.placeholder = label(input.dataset.placeholder);
+  showMemoLength(input, get("noteLength"), language);
   showStatus(status, error);
   draw();
   drawMarkers();
@@ -135,6 +135,7 @@ function tick() {
 }
 
 function saveDraft() {
+  showMemoLength(input, get("noteLength"), language);
   try {
     if (input.value || (point && writingAt !== null)) {
       sessionStorage.setItem(
@@ -185,6 +186,7 @@ function restoreDraft() {
     const draft = JSON.parse(sessionStorage.getItem(draftKey));
     if (!draft || draft.version !== data.version) return;
     input.value = draft.text;
+    showMemoLength(input, get("noteLength"), language);
     author.value = fixedAuthor || draft.by || author.value;
     writingAt = draft.t;
     point = draft.box;
