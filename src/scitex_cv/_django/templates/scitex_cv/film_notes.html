@@ -22,7 +22,10 @@
     <div class="transport">
       <button type="button" id="play" data-word="play"></button>
       <output id="time">0:00</output>
-      <input type="range" id="seek" min="0" max="0" step="any" value="0" data-label="seek">
+      <div class="seek-track">
+        <input type="range" id="seek" min="0" max="0" step="any" value="0" data-label="seek">
+        <div id="markers"></div>
+      </div>
       <button type="button" id="fullscreen" data-word="fullscreen"></button>
     </div>
     <form id="editor" hidden>

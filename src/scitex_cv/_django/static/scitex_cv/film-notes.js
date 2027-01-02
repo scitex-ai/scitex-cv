@@ -79,6 +79,8 @@ const input = get("note");
 const author = get("author");
 const pin = get("pin");
 const seek = get("seek");
+const markers = get("markers");
+const authorCookie = "scitex_cv_film_notes_author";
 const timeline = get("notes");
 const draftKey = "scitex-cv-film-notes:" + endpoint;
 let language = document.documentElement.lang.startsWith("ja") ? "ja" : "en";
@@ -118,6 +120,7 @@ function translate() {
   input.placeholder = label(input.dataset.placeholder);
   showStatus(status, error);
   draw();
+  drawMarkers();
 }
 
 function layout() {
@@ -196,12 +199,34 @@ function saveDraft() {
   } catch {}
 }
 
+// The loopback port changes between films. A host-only cookie is shared across
+// those ports, while drafts stay in the tab and the selected film's origin.
+function rememberedAuthor() {
+  try {
+    const prefix = authorCookie + "=";
+    const entry = document.cookie.split("; ").find((item) => item.startsWith(prefix));
+    return entry ? decodeURIComponent(entry.slice(prefix.length)) : "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberAuthor() {
+  if (fixedAuthor || location.hostname !== "127.0.0.1") return;
+  const name = author.value.trim();
+  try {
+    document.cookie =
+      authorCookie + "=" + encodeURIComponent(name) +
+      "; Path=/; SameSite=Strict; Max-Age=" + (name ? 31536000 : 0);
+  } catch {}
+}
+
 function restoreDraft() {
   try {
     const draft = JSON.parse(sessionStorage.getItem(draftKey));
     if (!draft || draft.version !== data.version) return;
     input.value = draft.text;
-    author.value = fixedAuthor || draft.by;
+    author.value = fixedAuthor || draft.by || author.value;
     writingAt = draft.t;
     point = draft.box;
     editing = draft.editing;
@@ -221,6 +246,13 @@ function clearDraft() {
   showPin();
   tick();
   saveDraft();
+}
+
+function releaseEmptyDraft() {
+  if (saving || input.value.trim()) return false;
+  if (writingAt !== null || point) clearDraft();
+  resume = false;
+  return true;
 }
 
 function jump(note) {
@@ -251,6 +283,33 @@ function node(tag, text, action, className) {
   return element;
 }
 
+function drawMarkers() {
+  markers.replaceChildren();
+  if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+  const gap = Number.parseFloat(getComputedStyle(markers).fontSize) * 2;
+  const width = Math.max(0, markers.clientWidth - gap);
+  const lanes = [];
+  for (const [index, note] of data.notes.entries()) {
+    const fraction = Math.min(1, note.t_start / video.duration);
+    const position = width * fraction;
+    let lane = lanes.find((item) => position - item.last >= gap);
+    if (!lane) {
+      lane = { row: node("div", "", null, "marker-lane"), last: 0 };
+      lanes.push(lane);
+      markers.append(lane.row);
+    }
+    lane.last = position;
+    const number = String(index + 1);
+    const marker = node("button", number, () => {
+      if (releaseEmptyDraft()) jump(note);
+    });
+    marker.style.left = fraction * 100 + "%";
+    marker.title = label("note") + " " + number + " · " + clock(note.t_start);
+    marker.setAttribute("aria-label", marker.title);
+    lane.row.append(marker);
+  }
+}
+
 function draw() {
   get("play").textContent = label(video.paused ? "play" : "pause");
   get("fullscreen").textContent = label(
@@ -264,7 +323,7 @@ function draw() {
     const row = node("li", "");
     row.append(
       node("button", clock(note.t_start), () => {
-        if (writingAt === null) jump(note);
+        if (releaseEmptyDraft()) jump(note);
       }),
       node("span", note.text || label("pinOnly"), null, "words"),
       node("small", note.by + " · " + label(note.state + "State")),
@@ -272,7 +331,7 @@ function draw() {
     if (writable) {
       row.append(
         node("button", label("edit"), () => {
-          if (writingAt === null) edit(note);
+          if (releaseEmptyDraft()) edit(note);
         }),
         node("button", label(note.state === "open" ? "done" : "reopen"), () => {
           change(
@@ -292,6 +351,7 @@ async function load() {
   if (!response.ok) throw Error("notes unavailable");
   data = await response.json();
   draw();
+  drawMarkers();
 }
 
 async function change(note, previous, fromEditor) {
@@ -331,6 +391,7 @@ async function change(note, previous, fromEditor) {
       resume = false;
     }
     draw();
+    drawMarkers();
     showStatus("saved");
   } catch {
     showStatus("failed", true);
@@ -344,6 +405,7 @@ function submit(event) {
   event.preventDefault();
   if (!input.value.trim() && !point) return input.focus();
   if (!video.videoWidth || !editor.reportValidity()) return;
+  rememberAuthor();
   const time = writingAt ?? video.currentTime;
   const end = editing?.t_end ?? time;
   change(
@@ -382,7 +444,7 @@ if (!source) {
   get("filmTitle").textContent = title;
   editor.hidden = !writable;
   get("authorLabel").hidden = Boolean(fixedAuthor);
-  author.value = fixedAuthor;
+  author.value = fixedAuthor || (location.hostname === "127.0.0.1" ? rememberedAuthor() : "");
   author.required = !fixedAuthor;
   video.src = source;
   video.addEventListener("loadedmetadata", () => {
@@ -392,19 +454,22 @@ if (!source) {
   video.addEventListener("error", () => showStatus("videoFailed", true));
   video.addEventListener("timeupdate", tick);
   video.addEventListener("play", draw);
+  video.addEventListener("durationchange", drawMarkers);
   video.addEventListener("pause", draw);
   seek.addEventListener("input", () => {
-    video.currentTime = Number(seek.value);
-    if (writingAt === null) {
-      point = null;
-      showPin();
-    }
+    const time = Number(seek.value);
+    releaseEmptyDraft();
+    video.currentTime = time;
+    tick();
   });
   get("picture").addEventListener("click", pinAt);
   new ResizeObserver(showPin).observe(video);
+  new ResizeObserver(drawMarkers).observe(seek);
   get("play").addEventListener("click", () => {
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
+    if (video.paused) {
+      releaseEmptyDraft();
+      video.play().catch(() => {});
+    } else video.pause();
   });
   get("fullscreen").addEventListener("click", () => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -416,6 +481,7 @@ if (!source) {
     saveDraft();
   });
   author.addEventListener("input", saveDraft);
+  author.addEventListener("change", rememberAuthor);
   get("cancel").addEventListener("click", () => {
     if (!saving) clearDraft();
   });

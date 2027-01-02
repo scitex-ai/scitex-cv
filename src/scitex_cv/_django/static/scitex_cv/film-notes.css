@@ -60,10 +60,35 @@ video {
   gap: 0.5rem;
   padding: 0.4rem 1rem;
 }
-#seek {
+.seek-track {
   flex: 1;
   min-width: 4rem;
+}
+#seek {
+  display: block;
+  width: calc(100% - 1rem);
+  margin: 0 0.5rem;
   accent-color: #194c70;
+}
+#markers {
+  max-height: 3.75rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.marker-lane {
+  position: relative;
+  height: 1.75rem;
+  margin: 0 1rem;
+}
+.marker-lane button {
+  position: absolute;
+  bottom: 0.15rem;
+  transform: translateX(-50%);
+  width: 2rem;
+  min-height: 1.5rem;
+  padding: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 #time {
   font-variant-numeric: tabular-nums;

@@ -172,7 +172,9 @@ spot or type below it to attach a memo to the current time. Select 日本語 on
 the page or start with `--lang ja`. Notes stay in `review.notes.json`, including
 the film version, start and end in seconds, an optional normalized box, the text,
 the reviewer and the open or done state. On replacing a film, the sidecar keeps
-the earlier version's notes.
+the earlier version's notes. The numbered marks below the seek bar jump to
+saved memos. The local review page remembers your name in this browser across
+films. Use `--by NAME` to set the name for one session.
 
 The second command writes `review-notes/notes.json` and a PNG for each note in
 the current film version. Give that directory to the agent reviewing the film.
