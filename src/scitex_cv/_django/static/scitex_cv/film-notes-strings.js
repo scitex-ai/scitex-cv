@@ -86,3 +86,15 @@ const words = {
       "動画またはメモが更新されました。一覧を読み直しました。文は欄に残っています。",
   },
 };
+
+function translateFilmList(root, language) {
+  for (const count of root.querySelectorAll("[data-open-count]")) {
+    const value = Number(count.dataset.openCount);
+    count.textContent = words[language][value === 1 ? "oneOpen" : "manyOpen"].replace("{count}", value);
+  }
+  for (const row of root.querySelectorAll(".film-choice")) {
+    const links = Array.from(row.querySelectorAll(".film-link"));
+    const active = links.find((link) => link.dataset.edition === language) ?? links[0];
+    for (const link of links) link.hidden = link !== active;
+  }
+}

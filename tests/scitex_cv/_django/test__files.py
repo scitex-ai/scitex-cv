@@ -220,6 +220,7 @@ def test_hosted_memo_delete_checks_saved_author(
 def test_film_picker_and_memo_delete_in_browser(
     daphne_project,
     film_browser,
+    create_browser_film,
     width,
     height,
     language,
@@ -228,7 +229,6 @@ def test_film_picker_and_memo_delete_in_browser(
     # Arrange
     from pathlib import Path
 
-    from scitex_cv._film._media import ffmpeg
     from scitex_cv._film._notes import change_record, film_version
 
     origin, folder = daphne_project
@@ -239,19 +239,7 @@ def test_film_picker_and_memo_delete_in_browser(
         ("stack_review", 18),
         ("timing_check", 7),
     ]:
-        ffmpeg(
-            "-f",
-            "lavfi",
-            "-i",
-            f"testsrc2=size=160x90:rate=5:duration={seconds}",
-            "-threads",
-            "1",
-            "-c:v",
-            "libx264",
-            "-pix_fmt",
-            "yuv420p",
-            folder / f"{name}.mp4",
-        )
+        create_browser_film(folder / f"{name}.mp4", seconds)
     for code, title in [("ja", "野外収録"), ("en", "Field recording")]:
         name = f"field_recording_v01_{code}"
         video = folder / f"{name}.mp4"
