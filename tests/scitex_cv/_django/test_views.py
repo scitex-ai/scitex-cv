@@ -123,6 +123,27 @@ def test_hosted_picker_escapes_film_names(hosted_project):
     )
 
 
+def test_hosted_picker_discloses_when_search_hits_its_limit(hosted_project):
+    # Arrange
+    from django.test import RequestFactory
+
+    from scitex_cv._django.views import index
+
+    media = hosted_project / "media"
+    media.mkdir()
+    (media / "late.mp4").touch()
+    for number in range(20_000):
+        (hosted_project / f"{number}.txt").touch()
+    request = RequestFactory().get("/?project=demo")
+
+    # Act
+    content = index(request).content
+    observed = (b'data-scan-truncated="yes"' in content, b"late.mp4" in content)
+
+    # Assert
+    assert observed == (True, False)
+
+
 def test_wsgi_video_uses_regular_streaming_iterator(hosted_project):
     # Arrange
     from django.test import RequestFactory

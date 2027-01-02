@@ -368,13 +368,13 @@ translate();
 if (!source) {
   root.prepend(get("language").closest("label"));
   const picker = get("picker");
-  if (picker.elements.film.options.length > 1) {
-    picker.hidden = false;
-  } else {
+  picker.hidden = picker.elements.film.options.length <= 1;
+  const truncated = picker.dataset.scanTruncated === "yes";
+  if (truncated || picker.hidden) {
     const message = get("pickerStatus");
-    message.dataset.word = picker.elements.project.value
-      ? "noFilms"
-      : "chooseProject";
+    message.dataset.word = "chooseProject";
+    if (truncated) message.dataset.word = "scanTruncated";
+    else if (picker.elements.project.value) message.dataset.word = "noFilms";
     message.textContent = label(message.dataset.word);
     message.hidden = false;
   }

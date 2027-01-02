@@ -228,6 +228,9 @@ select:focus-visible {
   margin: 0;
   padding: 4rem 1rem 0;
 }
+#picker:not([hidden]) + #pickerStatus {
+  padding-top: 0.75rem;
+}
 @media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
   #review {
     height: var(--review-visible-height, 100dvh);

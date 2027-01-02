@@ -26,6 +26,7 @@ def page(
     language="en",
     project="",
     films=(),
+    scan_truncated=False,
     picker_url="",
 ):
     """Render shared HTML with escaped application configuration."""
@@ -43,6 +44,7 @@ def page(
         "language": language,
         "project": project,
         "picker_url": picker_url,
+        "scan_truncated": "yes" if scan_truncated else "no",
     }
     markup = {key: escape(value, quote=True) for key, value in values.items()}
     markup["film_options"] = "".join(
