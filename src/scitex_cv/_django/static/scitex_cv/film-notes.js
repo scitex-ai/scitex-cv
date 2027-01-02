@@ -10,6 +10,7 @@ const {
   title,
 } = root.dataset;
 const writable = root.dataset.writable === "yes";
+const canDelete = root.dataset.canDelete === "yes";
 const video = root.querySelector("video");
 const editor = get("editor");
 const input = get("note");
@@ -21,12 +22,20 @@ const authorCookie = "scitex_cv_film_notes_author";
 const timeline = get("notes");
 const draftKey = "scitex-cv-film-notes:" + endpoint;
 let language = document.documentElement.lang.startsWith("ja") ? "ja" : "en";
+const languageKey = "scitex-cv-film-language";
+try {
+  const remembered = sessionStorage.getItem(languageKey);
+  if (remembered === "ja" || remembered === "en") language = remembered;
+} catch {
+  // The host may block browser storage in an embedded page.
+}
 let data = { notes: [], version: "", older: 0 };
 let point = null;
 let writingAt = null;
 let editing = null;
 let draftId = null;
 let selectedNote = null;
+let pendingSeek = null;
 let resume = false;
 let saving = false;
 let status = "";
@@ -55,6 +64,7 @@ function translate() {
   for (const element of root.querySelectorAll("[data-label]")) {
     element.setAttribute("aria-label", label(element.dataset.label));
   }
+  translateFilmList(root, language);
   input.placeholder = label(input.dataset.placeholder);
   showStatus(status, error);
   draw();
@@ -111,8 +121,18 @@ function hold() {
   tick();
 }
 
+function hasFilmLength() {
+  return !video.error && Number.isFinite(video.duration) && video.duration > 0;
+}
+
+function seekTo(time) {
+  pendingSeek = hasFilmLength() ? null : time;
+  if (pendingSeek === null) video.currentTime = Math.min(time, video.duration);
+}
+
 function tick() {
-  seek.max = Number.isFinite(video.duration) ? video.duration : 0;
+  seek.disabled = !hasFilmLength();
+  seek.max = seek.disabled ? 0 : video.duration;
   seek.value = video.currentTime;
   seek.setAttribute("aria-valuetext", clock(video.currentTime));
   get("time").textContent = clock(writingAt ?? video.currentTime);
@@ -174,7 +194,7 @@ function restoreDraft() {
     point = draft.box;
     editing = draft.editing;
     draftId = draft.draftId;
-    if (writingAt !== null) video.currentTime = writingAt;
+    if (writingAt !== null) seekTo(writingAt);
     showPin();
     tick();
   } catch {}
@@ -200,7 +220,7 @@ function releaseEmptyDraft() {
 
 function jump(note) {
   video.pause();
-  video.currentTime = note.t_start;
+  seekTo(note.t_start);
   point = note.box ?? null;
   showPin();
   tick();
@@ -229,7 +249,7 @@ function node(tag, text, action, className) {
 function drawMarkers() {
   markers.replaceChildren();
   const width = markers.clientWidth;
-  if (!Number.isFinite(video.duration) || video.duration <= 0 || width <= 0) return;
+  if (!hasFilmLength() || width <= 0) return;
   for (const { x, entries, target } of memoMarkerPositions(data.notes, video.duration, width)) {
     const grouped = entries.length > 1;
     const text = grouped ? label("memoCount").replace("{count}", entries.length) : entries[0].number;
@@ -237,7 +257,7 @@ function drawMarkers() {
     const marker = node("button", text, () => {
       if (!releaseEmptyDraft()) return;
       const entry = entries[next];
-      openMarkerNote(entry);
+      selectMemo(entry);
       next = (next + 1) % entries.length;
       describeNext();
     }, grouped ? "memo-group" : "");
@@ -254,15 +274,23 @@ function drawMarkers() {
   }
 }
 
-function openMarkerNote({ note, number }) {
+function selectMemo({ note, number }) {
   selectedNote = note.id;
   jump(note);
-  draw();
+  timeline.querySelector("[aria-current]")?.removeAttribute("aria-current");
   const row = timeline.children[number - 1];
+  row.setAttribute("aria-current", "true");
   const listBounds = timeline.getBoundingClientRect();
   const rowBounds = row.getBoundingClientRect();
   if (rowBounds.top < listBounds.top) timeline.scrollTop += rowBounds.top - listBounds.top;
   else if (rowBounds.bottom > listBounds.bottom) timeline.scrollTop += rowBounds.bottom - listBounds.bottom;
+}
+
+function drawPlayback() {
+  get("play").textContent = label(video.paused ? "play" : "pause");
+  get("fullscreen").textContent = label(
+    document.fullscreenElement ? "exit" : "fullscreen",
+  );
 }
 
 function draw() {
@@ -272,20 +300,17 @@ function draw() {
     title + " · " + label("chooseAnother"),
   );
   chooseAnother.title = label("chooseAnother");
-  get("play").textContent = label(video.paused ? "play" : "pause");
-  get("fullscreen").textContent = label(
-    document.fullscreenElement ? "exit" : "fullscreen",
-  );
+  drawPlayback();
   get("older").textContent = data.older
     ? label("older") + ": " + data.older
     : "";
   timeline.replaceChildren();
-  for (const note of data.notes) {
+  for (const [index, note] of data.notes.entries()) {
     const row = node("li", "");
     if (note.id === selectedNote) row.setAttribute("aria-current", "true");
     row.append(
       node("button", clock(note.t_start), () => {
-        if (releaseEmptyDraft()) jump(note);
+        if (releaseEmptyDraft()) selectMemo({ note, number: index + 1 });
       }),
       node("span", note.text || label("pinOnly"), null, "words"),
       node("small", note.by + " · " + label(note.state + "State")),
@@ -303,6 +328,11 @@ function draw() {
           );
         }),
       );
+    }
+    if (canDelete && note.by === fixedAuthor) {
+      row.append(node("button", label("deleteMemo"), () => {
+        if (!saving && window.confirm(label("confirmDelete"))) change(null, note, false);
+      }));
     }
     timeline.append(row);
   }
@@ -347,6 +377,7 @@ async function change(note, previous, fromEditor) {
     }
     if (!response.ok) throw Error("save failed");
     data = await response.json();
+    if (note === null && editing?.id === id) clearDraft();
     if (fromEditor) {
       clearDraft();
       if (resume) video.play().catch(() => {});
@@ -354,9 +385,9 @@ async function change(note, previous, fromEditor) {
     }
     draw();
     drawMarkers();
-    showStatus("saved");
+    showStatus(note === null ? "deleted" : "saved");
   } catch {
-    showStatus("failed", true);
+    showStatus(note === null ? "deleteFailed" : "failed", true);
   } finally {
     saving = false;
     get("save").disabled = false;
@@ -386,23 +417,15 @@ function submit(event) {
 
 get("language").addEventListener("change", (event) => {
   language = event.target.value;
+  try {
+    sessionStorage.setItem(languageKey, language);
+  } catch {}
   translate();
 });
 translate();
 
 if (!source) {
-  root.prepend(get("language").closest("label"));
-  const picker = get("picker");
-  picker.hidden = picker.elements.film.options.length <= 1;
-  const truncated = picker.dataset.scanTruncated === "yes";
-  if (truncated || picker.hidden) {
-    const message = get("pickerStatus");
-    message.dataset.word = "chooseProject";
-    if (truncated) message.dataset.word = "scanTruncated";
-    else if (picker.elements.project.value) message.dataset.word = "noFilms";
-    message.textContent = label(message.dataset.word);
-    message.hidden = false;
-  }
+  get("pickerHeading").append(get("language").closest("label"));
 } else {
   get("player").hidden = false;
   const chooseAnother = get("chooseAnother");
@@ -418,14 +441,20 @@ if (!source) {
     (location.hostname === "127.0.0.1" ? rememberedAuthor() : "");
   author.required = !fixedAuthor;
   video.src = source;
-  video.addEventListener("loadedmetadata", () => {
+  const refreshTimeline = () => {
+    if (pendingSeek !== null && hasFilmLength()) seekTo(pendingSeek);
     tick();
+    drawMarkers();
     showPin();
+  };
+  video.addEventListener("loadedmetadata", refreshTimeline);
+  video.addEventListener("durationchange", refreshTimeline);
+  video.addEventListener("error", () => {
+    refreshTimeline();
+    showStatus("videoFailed", true);
   });
-  video.addEventListener("error", () => showStatus("videoFailed", true));
   video.addEventListener("timeupdate", tick);
-  video.addEventListener("play", draw);
-  video.addEventListener("durationchange", drawMarkers);
+  video.addEventListener("play", drawPlayback);
   let markerWidth = markers.clientWidth;
   const markerResize = new ResizeObserver(() => {
     if (markers.clientWidth === markerWidth) return;
@@ -433,11 +462,11 @@ if (!source) {
     drawMarkers();
   });
   markerResize.observe(markers.parentElement);
-  video.addEventListener("pause", draw);
+  video.addEventListener("pause", drawPlayback);
   seek.addEventListener("input", () => {
     const time = Number(seek.value);
     releaseEmptyDraft();
-    video.currentTime = time;
+    seekTo(time);
     tick();
   });
   get("picture").addEventListener("click", pinAt);
@@ -452,7 +481,7 @@ if (!source) {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else root.requestFullscreen?.().catch(() => {});
   });
-  document.addEventListener("fullscreenchange", draw);
+  document.addEventListener("fullscreenchange", drawPlayback);
   input.addEventListener("input", () => {
     if (input.value) hold();
     saveDraft();

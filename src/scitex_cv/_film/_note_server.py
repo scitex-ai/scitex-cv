@@ -9,6 +9,7 @@ from ._note_page import ASSETS, page, video_chunks, video_range
 from ._notes import (
     MAX_NOTE_BYTES,
     NoteConflict,
+    NoteDeleteDenied,
     change_record,
     current_records,
     film_version,
@@ -152,6 +153,8 @@ class _FilmNotesHandler(BaseHTTPRequestHandler):
                 self.server.film, change, by=self.server.author or None
             )
             self._reply(result)
+        except NoteDeleteDenied as exc:
+            self._error(HTTPStatus.FORBIDDEN, exc)
         except NoteConflict as exc:
             self._error(HTTPStatus.CONFLICT, exc)
         except ValueError as exc:
