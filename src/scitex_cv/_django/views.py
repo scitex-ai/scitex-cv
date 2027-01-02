@@ -88,6 +88,8 @@ def index(request):
         "css": static("scitex_cv/film-notes.css"),
         "script": static("scitex_cv/film-notes.js"),
         "strings": static("scitex_cv/film-notes-strings.js"),
+        "viewport_script": static("scitex_cv/film-notes-viewport.js"),
+        "markers_script": static("scitex_cv/film-notes-markers.js"),
         "language": "ja" if (get_language() or "").startswith("ja") else "en",
     }
     name = request.GET.get("film", "")
@@ -113,7 +115,7 @@ def index(request):
             picker_url=request.path + "?" + urlencode({"project": access.id}),
         )
     else:
-        options["films"] = project_films(access.root)
+        options["films"], options["scan_truncated"] = project_films(access.root)
     return HttpResponse(page(**options))
 
 
