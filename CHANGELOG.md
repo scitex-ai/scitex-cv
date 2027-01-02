@@ -5,6 +5,20 @@ All notable changes to `scitex-cv` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.8.0] — 2027-01-02
+
+### Added
+
+- Open an MP4 with `scitex-cv annotate FILM.mp4`. Write notes in English or Japanese, pin a spot in the picture, and jump back to a note with its numbered mark. The page saves notes beside the film and remembers your name in the browser.
+- Run `scitex-cv export-notes FILM.mp4 OUTPUT_DIR` to share the notes and a still for each note, with the pin drawn where you placed it.
+- SciTeX hosts can open the same review page as an app with `scitex-cv[app]`.
+
+### Fixed
+
+- The hosted review page refuses links in project paths when opening films or notes.
+
 ## [0.7.4] — 2027-01-01
 
 ### Fixed
