@@ -1,24 +1,10 @@
 """Check that every film memo can be reached by touch on a narrow screen."""
 
-import os
 import re
 from pathlib import Path
 from threading import Thread
 
 import pytest
-
-
-@pytest.fixture
-def browser():
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as session:
-        executable = os.environ.get("CHROMIUM_EXECUTABLE")
-        if not executable and Path("/opt/browser/chrome").is_file():
-            executable = "/opt/browser/chrome"
-        if not Path(executable or session.chromium.executable_path).is_file():
-            pytest.skip("Chromium is unavailable for the film memo touch test.")
-        with session.chromium.launch(executable_path=executable) as chromium:
-            yield chromium
 
 
 @pytest.fixture(scope="module")
@@ -52,7 +38,7 @@ def film(tmp_path_factory):
     ],
 )
 def test_all_memos_are_reachable_from_one_marker_row(
-    browser, film, tmp_path, times, groups
+    film_browser, film, tmp_path, times, groups
 ):
     # Arrange
     from shutil import copyfile
@@ -85,7 +71,7 @@ def test_all_memos_are_reachable_from_one_marker_row(
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
-            tab = browser.new_page(
+            tab = film_browser.new_page(
                 viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
             )
             tab.goto(server.origin)

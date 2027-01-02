@@ -78,6 +78,8 @@ title-card = [
 ]
 dev = [
     "pytest",
+    "daphne; python_version >= '3.10'",
+    "playwright; python_version >= '3.10'",
     "django>=4.2; python_version >= '3.10'",
     "scitex-sdk>=0.5.39; python_version >= '3.10'",
     "imageio-ffmpeg",
