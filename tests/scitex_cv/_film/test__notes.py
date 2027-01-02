@@ -83,7 +83,7 @@ def test_stale_edit_cannot_replace_a_saved_note(tmp_path):
 
     # Act
     different = {**change, "note": {**change["note"], "text": "New text"}}
-    repeat = partial(change_record, film, different)
+    repeat = partial(change_record, film, different, by="Reviewer")
 
     # Assert
     with pytest.raises(NoteConflict, match="edited this note"):

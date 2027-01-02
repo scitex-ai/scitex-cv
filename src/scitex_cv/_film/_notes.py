@@ -17,6 +17,7 @@ _lock = Lock()
 _digest_lock = Lock()
 _digests = OrderedDict()
 MAX_NOTE_BYTES = 64 * 1024
+MAX_NOTE_LENGTH = 8000
 
 
 def notes_path(film: str | Path) -> Path:
@@ -97,12 +98,14 @@ def validate_note(note):
             raise ValueError("Use a normalized box [left, top, right, bottom].")
         if not (box[0] < box[2] and box[1] < box[3]):
             raise ValueError("A box must have a positive width and height.")
-    if (
-        not isinstance(text, str)
-        or len(text) > 8000
-        or (not text.strip() and box is None)
-    ):
-        raise ValueError("Enter a note of up to 8000 characters or place a pin.")
+    if not isinstance(text, str) or (not text.strip() and box is None):
+        raise ValueError("Enter a memo or place a pin.")
+    if len(text) > MAX_NOTE_LENGTH:
+        raise ValueError(
+            f"Memo not saved: {len(text)} of {MAX_NOTE_LENGTH} allowed characters. "
+            f"Shorten it to {MAX_NOTE_LENGTH} characters "
+            "or split it into separate memos."
+        )
     if not isinstance(by, str) or not by.strip() or len(by) > 200:
         raise ValueError("A note needs an author of up to 200 characters.")
     if state not in ("open", "done"):
@@ -111,7 +114,7 @@ def validate_note(note):
         "t_start": start,
         "t_end": end,
         **({"box": box} if box is not None else {}),
-        "text": text.strip(),
+        "text": text,
         "by": by.strip(),
         "state": state,
     }
@@ -143,6 +146,10 @@ def _locked_directory(path):
 
 class NoteConflict(ValueError):
     """An edit no longer matches the stored note or video version."""
+
+
+class NoteEditDenied(ValueError):
+    """The current reviewer cannot change another reviewer’s memo content."""
 
 
 class NoteDeleteDenied(ValueError):
@@ -188,15 +195,9 @@ def apply_change(
         raise ValueError("Invalid note revision.")
     if "note" not in change:
         raise ValueError("A film note change needs a note or an explicit deletion.")
-    if change["note"] is not None:
-        note = change["note"]
-        if by is not None and isinstance(note, dict):
-            note = {**note, "by": by}
-        note = validate_note(note)
-    else:
-        if not allow_delete or not by:
-            raise NoteDeleteDenied("Only the memo's author can delete it.")
-        note = None
+    note = change["note"]
+    if note is None and (not allow_delete or not by):
+        raise NoteDeleteDenied("Only the memo's author can delete it.")
 
     if change.get("version") != version:
         raise NoteConflict("The film changed. Reopen it before editing notes.")
@@ -211,8 +212,8 @@ def apply_change(
     )
     if note is None and old is not None and old.get("by") != by:
         raise NoteDeleteDenied("Only the memo's author can delete it.")
-    if note is not None and old is not None:
-        note["by"] = old["by"]
+    if note is not None:
+        note = _editable_note(note, old, by)
     updated = (
         {**note, "id": key, "rev": revision + 1, "version": version}
         if note is not None
@@ -233,6 +234,22 @@ def apply_change(
         before_write(size)
     write(records)
     return records_for_version(records, version)
+
+
+def _editable_note(note, old, by):
+    if not isinstance(note, dict):
+        raise ValueError("A film note must be an object.")
+    fields = ("text", "t_start", "t_end", "box")
+    if old is not None:
+        if all(note.get(field) == old.get(field) for field in fields):
+            if note.get("state") not in ("open", "done"):
+                raise ValueError("Note state must be open or done.")
+            return {**old, "state": note["state"]}
+        if not by or old.get("by") != by:
+            raise NoteEditDenied(
+                "Only the memo's author can change its text, time or pin."
+            )
+    return validate_note({**note, "by": by} if by is not None else note)
 
 
 def encode_records(records):

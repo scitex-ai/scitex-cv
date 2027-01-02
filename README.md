@@ -174,7 +174,8 @@ the film version, start and end in seconds, an optional normalized box, the text
 the reviewer and the open or done state. On replacing a film, the sidecar keeps
 the earlier version's notes. The numbered marks below the seek bar jump to
 saved memos. The local review page remembers your name in this browser across
-films. Use `--by NAME` to set the name for one session.
+films. To edit the text, time or pin of your own local memos, start the app with
+`--by NAME` using the author name saved with the memo.
 
 The second command writes `review-notes/notes.json` and a PNG for each note in
 the current film version. Give that directory to the agent reviewing the film.

@@ -5,6 +5,8 @@ from html import escape
 from pathlib import Path
 from string import Template
 
+from ._notes import MAX_NOTE_LENGTH
+
 _DJANGO = Path(__file__).resolve().parents[1] / "_django"
 TEMPLATE = _DJANGO / "templates" / "scitex_cv" / "film_notes.html"
 ASSETS = _DJANGO / "static" / "scitex_cv"
@@ -33,6 +35,7 @@ def page(
     """Render shared HTML with escaped application configuration."""
     values = {
         "css": css,
+        "note_limit": str(MAX_NOTE_LENGTH),
         "script": script,
         "strings": strings,
         "viewport_script": viewport_script,
