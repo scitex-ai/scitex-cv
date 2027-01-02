@@ -91,6 +91,7 @@ _SUBMODULE_BY_NAME = {
     "build_film": "._film",
     "film_stills": "._film",
     "inspect_film": "._film",
+    "export_film_notes": "._film",
 }
 
 
@@ -105,6 +106,7 @@ def __getattr__(name: str):
 
 def __dir__():
     return sorted(__all__)
+
 
 __all__ = [
     "__version__",
@@ -162,6 +164,7 @@ __all__ = [
     "build_film",
     "film_stills",
     "inspect_film",
+    "export_film_notes",
 ]
 
 # EOF

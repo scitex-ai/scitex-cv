@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scitex-cv"
-version = "0.7.4"
+version = "0.8.0"
 description = "Small cv2/Pillow image-processing utilities (load/save, resize/rotate/crop, blur/sharpen/edge, drawing) — standalone module from the SciTeX ecosystem"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -67,6 +67,10 @@ intake = [
     "pyyaml",  # settings and filing rules
 ]
 film = ["imageio-ffmpeg"]
+app = [
+    "django>=4.2; python_version >= '3.10'",
+    "scitex-sdk>=0.5.39; python_version >= '3.10'",
+]
 title-card = [
     # Opening/closing title-card rendering in scitex_cv._dev._title_card;
     # imported behind a try/except ImportError guard with an install hint.
@@ -74,6 +78,8 @@ title-card = [
 ]
 dev = [
     "pytest",
+    "django>=4.2; python_version >= '3.10'",
+    "scitex-sdk>=0.5.39; python_version >= '3.10'",
     "imageio-ffmpeg",
     "coverage[toml]>=7.10",  # patch = ["subprocess"] below
     "pytest-cov>=7.0.0",
@@ -98,7 +104,7 @@ all = [
     # Note this makes `[all]` heavy: easyocr pulls torch. The alternative —
     # keeping ocr out — means `[all]` does not mean all, which is the worse
     # surprise. The Surya engine needs no extra at all (it is an HTTP call).
-    "scitex-cv[dev,docs,film,intake,ocr,pdf,tables,title-card]",
+    "scitex-cv[app,dev,docs,film,intake,ocr,pdf,tables,title-card]",
 ]
 
 [project.urls]
@@ -110,7 +116,17 @@ Documentation = "https://scitex-cv.readthedocs.io"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scitex_cv = ["_skills/**/*.md", "_cli_audit_dict.yaml"]
+scitex_cv = [
+    "_skills/**/*.md",
+    "_cli_audit_dict.yaml",
+    "_django/manifest.json",
+    "_django/templates/scitex_cv/*.html",
+    "_django/static/scitex_cv/*.js",
+    "_django/static/scitex_cv/*.css",
+]
+
+[project.entry-points."scitex.apps"]
+film-notes = "scitex_cv._django.apps:FilmNotesAppConfig"
 
 [project.entry-points."scitex_dev.skills"]
 scitex-cv = "scitex_cv"
