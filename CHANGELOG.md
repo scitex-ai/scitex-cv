@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.4] — 2027-01-02
+
 ### Fixed
 
 - Only the writer of a memo can change its text, time or pin. Other reviewers with write access can mark it done or reopen it.
