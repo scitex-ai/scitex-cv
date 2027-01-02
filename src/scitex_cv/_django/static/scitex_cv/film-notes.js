@@ -26,6 +26,7 @@ let point = null;
 let writingAt = null;
 let editing = null;
 let draftId = null;
+let selectedNote = null;
 let resume = false;
 let saving = false;
 let status = "";
@@ -141,7 +142,9 @@ function saveDraft() {
 function rememberedAuthor() {
   try {
     const prefix = authorCookie + "=";
-    const entry = document.cookie.split("; ").find((item) => item.startsWith(prefix));
+    const entry = document.cookie
+      .split("; ")
+      .find((item) => item.startsWith(prefix));
     return entry ? decodeURIComponent(entry.slice(prefix.length)) : "";
   } catch {
     return "";
@@ -153,8 +156,11 @@ function rememberAuthor() {
   const name = author.value.trim();
   try {
     document.cookie =
-      authorCookie + "=" + encodeURIComponent(name) +
-      "; Path=/; SameSite=Strict; Max-Age=" + (name ? 31536000 : 0);
+      authorCookie +
+      "=" +
+      encodeURIComponent(name) +
+      "; Path=/; SameSite=Strict; Max-Age=" +
+      (name ? 31536000 : 0);
   } catch {}
 }
 
@@ -222,32 +228,50 @@ function node(tag, text, action, className) {
 
 function drawMarkers() {
   markers.replaceChildren();
-  if (!Number.isFinite(video.duration) || video.duration <= 0) return;
-  const gap = Number.parseFloat(getComputedStyle(markers).fontSize) * 2;
-  const width = Math.max(0, markers.clientWidth - gap);
-  const lanes = [];
-  for (const [index, note] of data.notes.entries()) {
-    const fraction = Math.min(1, note.t_start / video.duration);
-    const position = width * fraction;
-    let lane = lanes.find((item) => position - item.last >= gap);
-    if (!lane) {
-      lane = { row: node("div", "", null, "marker-lane"), last: 0 };
-      lanes.push(lane);
-      markers.append(lane.row);
+  const width = markers.clientWidth;
+  if (!Number.isFinite(video.duration) || video.duration <= 0 || width <= 0) return;
+  for (const { x, entries, target } of memoMarkerPositions(data.notes, video.duration, width)) {
+    const grouped = entries.length > 1;
+    const text = grouped ? label("memoCount").replace("{count}", entries.length) : entries[0].number;
+    let next = 0;
+    const marker = node("button", text, () => {
+      if (!releaseEmptyDraft()) return;
+      const entry = entries[next];
+      openMarkerNote(entry);
+      next = (next + 1) % entries.length;
+      describeNext();
+    }, grouped ? "memo-group" : "");
+    function describeNext() {
+      const { number, note } = entries[next];
+      const description = label("note") + " " + number + " · " + clock(note.t_start);
+      marker.title = grouped ? text + " · " + description : description;
+      marker.setAttribute("aria-label", marker.title);
     }
-    lane.last = position;
-    const number = String(index + 1);
-    const marker = node("button", number, () => {
-      if (releaseEmptyDraft()) jump(note);
-    });
-    marker.style.left = fraction * 100 + "%";
-    marker.title = label("note") + " " + number + " · " + clock(note.t_start);
-    marker.setAttribute("aria-label", marker.title);
-    lane.row.append(marker);
+    marker.style.left = x + "px";
+    describeNext();
+    if (Math.abs(x - target) >= 1) markers.append(memoMarkerStem(x, target, width));
+    markers.append(marker);
   }
 }
 
+function openMarkerNote({ note, number }) {
+  selectedNote = note.id;
+  jump(note);
+  draw();
+  const row = timeline.children[number - 1];
+  const listBounds = timeline.getBoundingClientRect();
+  const rowBounds = row.getBoundingClientRect();
+  if (rowBounds.top < listBounds.top) timeline.scrollTop += rowBounds.top - listBounds.top;
+  else if (rowBounds.bottom > listBounds.bottom) timeline.scrollTop += rowBounds.bottom - listBounds.bottom;
+}
+
 function draw() {
+  const chooseAnother = get("chooseAnother");
+  chooseAnother.setAttribute(
+    "aria-label",
+    title + " · " + label("chooseAnother"),
+  );
+  chooseAnother.title = label("chooseAnother");
   get("play").textContent = label(video.paused ? "play" : "pause");
   get("fullscreen").textContent = label(
     document.fullscreenElement ? "exit" : "fullscreen",
@@ -258,6 +282,7 @@ function draw() {
   timeline.replaceChildren();
   for (const note of data.notes) {
     const row = node("li", "");
+    if (note.id === selectedNote) row.setAttribute("aria-current", "true");
     row.append(
       node("button", clock(note.t_start), () => {
         if (releaseEmptyDraft()) jump(note);
@@ -366,12 +391,15 @@ get("language").addEventListener("change", (event) => {
 translate();
 
 if (!source) {
+  root.prepend(get("language").closest("label"));
   const picker = get("picker");
-  if (picker.elements.film.options.length > 1) {
-    picker.hidden = false;
-  } else {
+  picker.hidden = picker.elements.film.options.length <= 1;
+  const truncated = picker.dataset.scanTruncated === "yes";
+  if (truncated || picker.hidden) {
     const message = get("pickerStatus");
-    message.dataset.word = picker.elements.project.value ? "noFilms" : "chooseProject";
+    message.dataset.word = "chooseProject";
+    if (truncated) message.dataset.word = "scanTruncated";
+    else if (picker.elements.project.value) message.dataset.word = "noFilms";
     message.textContent = label(message.dataset.word);
     message.hidden = false;
   }
@@ -379,10 +407,15 @@ if (!source) {
   get("player").hidden = false;
   const chooseAnother = get("chooseAnother");
   chooseAnother.hidden = !chooseAnother.getAttribute("href");
+  chooseAnother.textContent = title;
   get("filmTitle").textContent = title;
+  get("filmTitle").hidden = !chooseAnother.hidden;
   editor.hidden = !writable;
+  trackReviewViewport(root, editor);
   get("authorLabel").hidden = Boolean(fixedAuthor);
-  author.value = fixedAuthor || (location.hostname === "127.0.0.1" ? rememberedAuthor() : "");
+  author.value =
+    fixedAuthor ||
+    (location.hostname === "127.0.0.1" ? rememberedAuthor() : "");
   author.required = !fixedAuthor;
   video.src = source;
   video.addEventListener("loadedmetadata", () => {
@@ -393,6 +426,13 @@ if (!source) {
   video.addEventListener("timeupdate", tick);
   video.addEventListener("play", draw);
   video.addEventListener("durationchange", drawMarkers);
+  let markerWidth = markers.clientWidth;
+  const markerResize = new ResizeObserver(() => {
+    if (markers.clientWidth === markerWidth) return;
+    markerWidth = markers.clientWidth;
+    drawMarkers();
+  });
+  markerResize.observe(markers.parentElement);
   video.addEventListener("pause", draw);
   seek.addEventListener("input", () => {
     const time = Number(seek.value);
@@ -402,7 +442,6 @@ if (!source) {
   });
   get("picture").addEventListener("click", pinAt);
   new ResizeObserver(showPin).observe(video);
-  new ResizeObserver(drawMarkers).observe(seek);
   get("play").addEventListener("click", () => {
     if (video.paused) {
       releaseEmptyDraft();

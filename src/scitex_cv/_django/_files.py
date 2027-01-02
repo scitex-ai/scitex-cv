@@ -22,6 +22,9 @@ from .._film._notes import (
 )
 
 
+_FILM_SCAN_LIMIT = 20_000
+
+
 @contextmanager
 def _project_root(root):
     if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
@@ -63,11 +66,13 @@ def open_project_film(root, name):
 
 
 def project_films(root):
-    """List regular MP4s under the project using the same directory handles."""
+    """Return the sorted MP4 names and whether the scan was cut short."""
     films = []
+    inspected = 0
+    truncated = False
     pending = [PurePosixPath()]
     with _project_root(root) as project:
-        while pending:
+        while pending and not truncated:
             path = pending.pop()
             try:
                 with (
@@ -75,13 +80,21 @@ def project_films(root):
                     os.scandir(folder) as entries,
                 ):
                     for entry in entries:
+                        # Count all entries, including folders, to bound folder-only scans.
+                        if inspected == _FILM_SCAN_LIMIT:
+                            truncated = True
+                            break
+                        inspected += 1
                         try:
                             entry.name.encode("utf-8")
                         except UnicodeEncodeError:
                             continue
                         relative = path / entry.name
                         if entry.is_dir(follow_symlinks=False):
-                            pending.append(relative)
+                            if not entry.name.startswith(".") and (
+                                entry.name != "node_modules"
+                            ):
+                                pending.append(relative)
                         elif relative.suffix.lower() == ".mp4" and entry.is_file(
                             follow_symlinks=False
                         ):
@@ -89,7 +102,7 @@ def project_films(root):
             except (AccessError, FileNotFoundError, PermissionError):
                 # A folder may disappear, become a link, or be unreadable.
                 continue
-    return sorted(films, key=lambda name: (name.casefold(), name))
+    return sorted(films, key=lambda name: (name.casefold(), name)), truncated
 
 
 class ProjectFilm:
