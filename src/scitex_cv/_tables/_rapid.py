@@ -23,11 +23,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .._opencv import check_opencv
 from ._checks import check_grid, count_header_rows
 from ._html import cells_to_grid, parse_html_table
 from ._install import import_rapid_table
 from ._models import model_paths
-from ._opencv import check_opencv
 from ._types import METHOD_RAPID, BBox, Cell, Table
 
 _EXTRA_HINT = (

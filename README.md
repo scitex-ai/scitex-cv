@@ -50,6 +50,7 @@ other OpenCV distribution names as missing because the upstream requirements
 use those names.
 
 Run `scitex-cv tables repair-opencv` after installing the tables extra or if a dependency upgrade brings back overlapping OpenCV wheels.
+When building a Docker image without a virtual environment, run `scitex-cv tables repair-opencv --system` after installing the tables extra in the image's Python.
 
 ## Architecture
 
