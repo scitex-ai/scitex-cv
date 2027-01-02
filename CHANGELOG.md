@@ -5,6 +5,12 @@ All notable changes to `scitex-cv` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Review local MP4 films with time-coded English or Japanese notes, and export the notes with pinned stills for an agent. The same reviewer can be mounted as a SciTeX SDK app.
+
 ## [0.7.4] — 2027-01-01
 
 ### Fixed

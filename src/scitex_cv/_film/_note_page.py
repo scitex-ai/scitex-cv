@@ -1,0 +1,70 @@
+"""Shared HTTP content for the local and hosted film reviewers."""
+
+import re
+from html import escape
+from pathlib import Path
+from string import Template
+
+_DJANGO = Path(__file__).resolve().parents[1] / "_django"
+TEMPLATE = _DJANGO / "templates" / "scitex_cv" / "film_notes.html"
+ASSETS = _DJANGO / "static" / "scitex_cv"
+_RANGE = re.compile(r"bytes=([0-9]*)-([0-9]*)", re.ASCII)
+
+
+def page(
+    *,
+    css,
+    script,
+    video="",
+    notes="",
+    title="",
+    author="",
+    csrf="",
+    writable=True,
+    language="en",
+):
+    """Render shared HTML with escaped application configuration."""
+    values = {
+        "css": css,
+        "script": script,
+        "video": video,
+        "notes": notes,
+        "title": title,
+        "author": author,
+        "csrf": csrf,
+        "writable": "yes" if writable else "no",
+        "language": language,
+    }
+    return Template(TEMPLATE.read_text(encoding="utf-8")).substitute(
+        {key: escape(value, quote=True) for key, value in values.items()}
+    )
+
+
+def video_range(header, total):
+    """Parse the single byte range used by browser video seeking."""
+    if not header:
+        return 200, 0, total
+    match = _RANGE.fullmatch(header)
+    if not match or not any(match.groups()) or len(header) > 48:
+        raise ValueError("Invalid video range.")
+    first, last = match.groups()
+    if first:
+        start = int(first)
+        end = min(int(last) + 1, total) if last else total
+    else:
+        start, end = max(0, total - int(last)), total
+    if start >= end:
+        raise ValueError("Video range is outside the file.")
+    return 206, start, end
+
+
+def video_chunks(path, start, end):
+    """Stream the requested part of a film in bounded chunks."""
+    with path.open("rb") as source:
+        source.seek(start)
+        while start < end:
+            block = source.read(min(end - start, 256 * 1024))
+            if not block:
+                break
+            start += len(block)
+            yield block

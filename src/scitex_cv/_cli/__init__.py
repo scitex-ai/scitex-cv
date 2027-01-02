@@ -25,6 +25,7 @@ from pathlib import Path
 import click
 
 from ._film import film
+from ._film_notes import annotate, export_notes
 from ._intake import intake
 
 CONTEXT_SETTINGS = {"help_option_names": ["-h", "--help"]}
@@ -90,6 +91,8 @@ def main(ctx, help_recursive, as_json):
 
 main.add_command(intake)
 main.add_command(film)
+main.add_command(annotate)
+main.add_command(export_notes)
 
 
 # --------------------------------------------------------------------- tables

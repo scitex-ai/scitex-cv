@@ -160,6 +160,26 @@ With FFmpeg on PATH or after installing `scitex-cv[film]`, use `scitex-cv film b
 
 </details>
 
+### Film notes
+
+```bash
+scitex-cv annotate review.mp4
+scitex-cv export-notes review.mp4 review-notes
+```
+
+The first command opens a loopback-only review page. Click the film to pin a
+spot or type below it to attach a memo to the current time. Select 日本語 on
+the page or start with `--lang ja`. Notes stay in `review.notes.json`, including
+the film version, start and end in seconds, an optional normalized box, the text,
+the reviewer and the open or done state. On replacing a film, the sidecar keeps
+the earlier version's notes.
+
+The second command writes `review-notes/notes.json` and a PNG for each note in
+the current film version. Give that directory to the agent reviewing the film.
+Export requires FFmpeg or the `film` extra. In Python, use
+`scitex_cv.export_film_notes("review.mp4", "review-notes")`.
+SciTeX hosts can mount the `film-notes` entry point from `scitex-cv[app]`.
+
 ## Environment Variables
 
 | Variable | Default | Purpose |

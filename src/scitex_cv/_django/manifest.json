@@ -1,0 +1,23 @@
+{
+  "name": "film_notes_app",
+  "slug": "film-notes",
+  "label": "Film Notes",
+  "group": "work",
+  "scope": "project",
+  "pip_package": "scitex-cv",
+  "icon": "fas fa-film",
+  "description": "Review a project film and save time-coded memos with optional pins.",
+  "ai_hint": "Film notes are saved beside project MP4 files. Use export_film_notes to prepare the notes and marked stills.",
+  "license": "AGPL-3.0",
+  "wip": false,
+  "standalone": false,
+  "frontend_type": "vanilla",
+  "embedded_package": true,
+  "dependencies": {"python": ["scitex-cv", "scitex-sdk", "django"]},
+  "mount_policy": {
+    "login_required": true,
+    "touches_files": true,
+    "jail": {"scope": "project", "working_dir_param": "working_dir", "path_params": ["film"]}
+  },
+  "scope_capabilities": {"user": false, "project": true}
+}
