@@ -7,9 +7,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] — 2027-01-02
+
 ### Added
 
-- Review local MP4 films with time-coded English or Japanese notes, and export the notes with pinned stills for an agent. The same reviewer can be mounted as a SciTeX SDK app.
+- Open an MP4 with `scitex-cv annotate FILM.mp4`. Write notes in English or Japanese, pin a spot in the picture, and jump back to a note with its numbered mark. The page saves notes beside the film and remembers your name in the browser.
+- Run `scitex-cv export-notes FILM.mp4 OUTPUT_DIR` to share the notes and a still for each note, with the pin drawn where you placed it.
+- SciTeX hosts can open the same review page as an app with `scitex-cv[app]`.
 
 ## [0.7.4] — 2027-01-01
 
