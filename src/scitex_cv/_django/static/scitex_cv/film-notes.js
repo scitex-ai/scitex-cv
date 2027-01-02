@@ -1,68 +1,5 @@
 "use strict";
 
-const words = {
-  en: {
-    title: "Film notes",
-    file: "Film path in project",
-    openFilm: "Open film",
-    play: "Play",
-    pause: "Pause",
-    seek: "Film position",
-    fullscreen: "Full screen",
-    exit: "Exit full screen",
-    note: "Memo",
-    hint: "Click the picture to pin a spot, or start typing a memo.",
-    by: "By",
-    save: "Save memo",
-    cancel: "Cancel",
-    saved: "Saved beside the film.",
-    pinOnly: "Pin only",
-    edit: "Edit",
-    done: "Mark done",
-    reopen: "Reopen",
-    language: "Language",
-    readOnly: "You have read access to this film.",
-    failed: "Could not save. Your text is still here.",
-    loadFailed: "Could not read the notes.",
-    videoFailed: "This browser could not play the film.",
-    older: "Memos for earlier film versions",
-    openState: "Open",
-    doneState: "Done",
-    conflict:
-      "The film or memo changed. Notes were refreshed. Your text is still here.",
-  },
-  ja: {
-    title: "動画メモ",
-    file: "プロジェクト内の動画パス",
-    openFilm: "動画を開く",
-    play: "再生",
-    pause: "一時停止",
-    seek: "動画の時刻",
-    fullscreen: "全画面",
-    exit: "全画面を終了",
-    note: "メモ",
-    hint: "気になる所を押して印を付けるか、そのままメモを書きます。",
-    by: "記入者",
-    save: "メモを保存",
-    cancel: "取り消す",
-    saved: "動画と同じ場所に保存しました。",
-    pinOnly: "印のみ",
-    edit: "直す",
-    done: "対応済みにする",
-    reopen: "未対応に戻す",
-    language: "言語",
-    readOnly: "この動画は閲覧できます。",
-    failed: "保存できませんでした。文は欄に残っています。",
-    loadFailed: "メモを読み込めませんでした。",
-    videoFailed: "このブラウザで動画を再生できません。",
-    older: "別の版のメモ",
-    openState: "未対応",
-    doneState: "対応済み",
-    conflict:
-      "動画またはメモが更新されました。一覧を読み直しました。文は欄に残っています。",
-  },
-};
-
 const get = (id) => document.getElementById(id);
 const root = get("review");
 const {
@@ -430,17 +367,18 @@ translate();
 
 if (!source) {
   const picker = get("picker");
-  const project = new URL(location.href).searchParams.get("project");
-  if (project) {
-    const field = document.createElement("input");
-    field.type = "hidden";
-    field.name = "project";
-    field.value = project;
-    picker.append(field);
+  if (picker.elements.film.options.length > 1) {
+    picker.hidden = false;
+  } else {
+    const message = get("pickerStatus");
+    message.dataset.word = picker.elements.project.value ? "noFilms" : "chooseProject";
+    message.textContent = label(message.dataset.word);
+    message.hidden = false;
   }
-  picker.hidden = false;
 } else {
   get("player").hidden = false;
+  const chooseAnother = get("chooseAnother");
+  chooseAnother.hidden = !chooseAnother.getAttribute("href");
   get("filmTitle").textContent = title;
   editor.hidden = !writable;
   get("authorLabel").hidden = Boolean(fixedAuthor);

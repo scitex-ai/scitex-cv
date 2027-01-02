@@ -181,6 +181,8 @@ the current film version. Give that directory to the agent reviewing the film.
 Export requires FFmpeg or the `film` extra. In Python, use
 `scitex_cv.export_film_notes("review.mp4", "review-notes")`.
 SciTeX hosts can mount the `film-notes` entry point from `scitex-cv[app]`.
+On a host, choose an MP4 from the project list. The notes file follows the
+project folder's usual file permissions.
 
 ## Environment Variables
 

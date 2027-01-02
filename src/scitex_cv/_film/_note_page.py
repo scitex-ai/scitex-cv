@@ -15,6 +15,7 @@ def page(
     *,
     css,
     script,
+    strings,
     video="",
     notes="",
     title="",
@@ -22,11 +23,15 @@ def page(
     csrf="",
     writable=True,
     language="en",
+    project="",
+    films=(),
+    picker_url="",
 ):
     """Render shared HTML with escaped application configuration."""
     values = {
         "css": css,
         "script": script,
+        "strings": strings,
         "video": video,
         "notes": notes,
         "title": title,
@@ -34,10 +39,15 @@ def page(
         "csrf": csrf,
         "writable": "yes" if writable else "no",
         "language": language,
+        "project": project,
+        "picker_url": picker_url,
     }
-    return Template(TEMPLATE.read_text(encoding="utf-8")).substitute(
-        {key: escape(value, quote=True) for key, value in values.items()}
+    markup = {key: escape(value, quote=True) for key, value in values.items()}
+    markup["film_options"] = "".join(
+        f'<option value="{name}">{name}</option>'
+        for name in (escape(film) for film in films)
     )
+    return Template(TEMPLATE.read_text(encoding="utf-8")).substitute(markup)
 
 
 def video_range(header, total):

@@ -2,10 +2,12 @@
 
 import json
 import os
+from asyncio import to_thread
 from functools import wraps
 from urllib.parse import urlencode
 
 try:
+    from django.core.handlers.asgi import ASGIRequest
     from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
     from django.middleware.csrf import get_token
     from django.templatetags.static import static
@@ -16,6 +18,7 @@ try:
     from scitex_sdk.host import (
         AccessError,
         CapabilityUnavailable,
+        ProjectNotFound,
         StorageRefused,
         authenticated_user,
         project_access,
@@ -26,7 +29,9 @@ except ImportError as exc:
 
 from .._film._note_page import page, stream_chunks, video_range
 from .._film._notes import MAX_NOTE_BYTES, NoteConflict
-from ._files import open_project_film
+from ._files import open_project_film, project_films
+
+_MAX_VIDEO_RANGE = 4 * 1024 * 1024
 
 
 def _guard(view):
@@ -48,7 +53,7 @@ def _guard(view):
     return wrapped
 
 
-class _VideoChunks:
+class _FilmSlice:
     """Let Django close the open file even if the response is never iterated."""
 
     def __init__(self, source, start, end):
@@ -56,11 +61,20 @@ class _VideoChunks:
         self.start = start
         self.end = end
 
+    def close(self):
+        self.source.close()
+
+
+class _VideoChunks(_FilmSlice):
     def __iter__(self):
         return stream_chunks(self.source, self.start, self.end)
 
-    def close(self):
-        self.source.close()
+
+class _AsyncVideoChunks(_FilmSlice):
+    async def __aiter__(self):
+        chunks = stream_chunks(self.source, self.start, self.end)
+        while (chunk := await to_thread(next, chunks, None)) is not None:
+            yield chunk
 
 
 @require_safe
@@ -73,11 +87,18 @@ def index(request):
     options = {
         "css": static("scitex_cv/film-notes.css"),
         "script": static("scitex_cv/film-notes.js"),
+        "strings": static("scitex_cv/film-notes-strings.js"),
         "language": "ja" if (get_language() or "").startswith("ja") else "en",
     }
-    if request.GET.get("film"):
+    name = request.GET.get("film", "")
+    try:
         access = project_access(request, remember=False)
-        name = request.GET["film"]
+    except ProjectNotFound:
+        if name or request.GET.get("project"):
+            raise
+        return HttpResponse(page(**options))
+    options["project"] = access.id
+    if name:
         with open_project_film(access.root, name) as film:
             title = film.name
         query = urlencode({"project": access.id, "film": name})
@@ -89,7 +110,10 @@ def index(request):
             author=user.get_username(),
             csrf=get_token(request),
             writable=access.can_write,
+            picker_url=request.path + "?" + urlencode({"project": access.id}),
         )
+    else:
+        options["films"] = project_films(access.root)
     return HttpResponse(page(**options))
 
 
@@ -106,12 +130,17 @@ def video(request):
             return HttpResponse(
                 status=416, headers={"Content-Range": f"bytes */{total}"}
             )
-        headers = {"Accept-Ranges": "bytes", "Content-Length": str(end - start)}
+        headers = {"Accept-Ranges": "bytes"}
         if status == 206:
+            end = min(end, start + _MAX_VIDEO_RANGE)
             headers["Content-Range"] = f"bytes {start}-{end - 1}/{total}"
-        chunks = (
-            () if request.method == "HEAD" else _VideoChunks(film.source, start, end)
-        )
+        headers["Content-Length"] = str(end - start)
+        if request.method == "HEAD":
+            return HttpResponse(
+                status=status, content_type="video/mp4", headers=headers
+            )
+        reader = _AsyncVideoChunks if isinstance(request, ASGIRequest) else _VideoChunks
+        chunks = reader(film.source, start, end)
     return StreamingHttpResponse(
         chunks, status=status, content_type="video/mp4", headers=headers
     )

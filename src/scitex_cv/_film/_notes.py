@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
+from time import time_ns
 
 _lock = Lock()
 _digest_lock = Lock()
@@ -33,19 +34,23 @@ def stream_version(source):
     """Hash an already open film and cache by the identity of its handle."""
     info = os.fstat(source.fileno())
     key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-    with _digest_lock:
-        if key in _digests:
-            _digests.move_to_end(key)
-            return _digests[key]
+    # Rapid rewrites can share a timestamp on filesystems with a coarse clock.
+    stable = time_ns() - max(info.st_mtime_ns, info.st_ctime_ns) > 2_000_000_000
+    if stable:
+        with _digest_lock:
+            if key in _digests:
+                _digests.move_to_end(key)
+                return _digests[key]
     digest = hashlib.sha256()
     source.seek(0)
     for chunk in iter(lambda: source.read(1024 * 1024), b""):
         digest.update(chunk)
     version = digest.hexdigest()
-    with _digest_lock:
-        _digests[key] = version
-        if len(_digests) > 32:
-            _digests.popitem(last=False)
+    if stable:
+        with _digest_lock:
+            _digests[key] = version
+            if len(_digests) > 32:
+                _digests.popitem(last=False)
     return version
 
 

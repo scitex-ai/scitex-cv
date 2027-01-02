@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import os
+import stat
 
 import pytest
 
@@ -100,3 +102,47 @@ def test_hosted_notes_write_stays_in_open_folder_after_admission(workspace):
 
     # Assert
     assert observed == ([], result["notes"])
+
+
+def test_project_film_list_includes_nested_files_and_skips_links(workspace):
+    # Arrange
+    from scitex_cv._django._files import project_films
+
+    project, _, outside = workspace
+    (project / "opening.MP4").touch()
+    (project / "audio.wav").touch()
+    (project / "linked.mp4").symlink_to(outside / "film.mp4")
+    (project / "linked").symlink_to(outside, target_is_directory=True)
+
+    # Act
+    films = project_films(project)
+
+    # Assert
+    assert films == ["media/film.mp4", "opening.MP4"]
+
+
+def test_hosted_save_applies_project_permissions_to_legacy_sidecar(workspace):
+    # Arrange
+    from scitex_cv._django._files import open_project_film
+
+    project, folder, _ = workspace
+    sidecar = folder / "film.notes.json"
+    sidecar.write_text("[]", encoding="utf-8")
+    sidecar.chmod(0o600)
+    change = {
+        "id": "memo",
+        "rev": 0,
+        "version": hashlib.sha256(b"inside film").hexdigest(),
+        "note": {"t_start": 1, "t_end": 1, "text": "Example memo", "state": "open"},
+    }
+
+    # Act
+    prior_umask = os.umask(0o027)
+    try:
+        with open_project_film(project, "media/film.mp4") as film:
+            film.change(change, by="Reviewer", before_write=None)
+    finally:
+        os.umask(prior_umask)
+
+    # Assert
+    assert stat.S_IMODE(sidecar.stat().st_mode) == 0o640
