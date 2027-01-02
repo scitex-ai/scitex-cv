@@ -189,6 +189,13 @@ select:focus-visible {
 #picker {
   padding-top: 4rem;
 }
+#picker select {
+  max-width: min(32rem, 85vw);
+}
+#pickerStatus {
+  margin: 0;
+  padding: 4rem 1rem 0;
+}
 @media (max-width: 600px) {
   .transport,
   #editor,
